@@ -468,9 +468,23 @@ export default function ProgressPage() {
     setSavingGoal(false);
   };
 
-  const openRepGoalModal = (exercise: ExerciseProgress) => {
+  const openRepGoalModal = (exercise: ExerciseProgress, period: "weekly" | "monthly" | "yearly" = "yearly") => {
     setEditingExercise(exercise);
-    setRepGoalValue(exercise.goal?.goal_reps?.toString() || "");
+    setEditingRepPeriod(period);
+
+    // Convert yearly goal to the selected period for display
+    if (exercise.goal?.goal_reps) {
+      const yearlyGoal = exercise.goal.goal_reps;
+      if (period === "weekly") {
+        setRepGoalValue(Math.round(yearlyGoal / 52).toString());
+      } else if (period === "monthly") {
+        setRepGoalValue(Math.round(yearlyGoal / 12).toString());
+      } else {
+        setRepGoalValue(yearlyGoal.toString());
+      }
+    } else {
+      setRepGoalValue("");
+    }
     setShowRepGoalModal(true);
   };
 
@@ -479,9 +493,17 @@ export default function ProgressPage() {
 
     setSavingRepGoal(true);
     try {
-      const goalReps = parseInt(repGoalValue);
-      if (isNaN(goalReps) || goalReps < 1) {
+      const enteredValue = parseInt(repGoalValue);
+      if (isNaN(enteredValue) || enteredValue < 1) {
         throw new Error("Invalid goal value");
+      }
+
+      // Convert to yearly goal based on period
+      let goalReps = enteredValue;
+      if (editingRepPeriod === "weekly") {
+        goalReps = enteredValue * 52;
+      } else if (editingRepPeriod === "monthly") {
+        goalReps = enteredValue * 12;
       }
 
       const { error: upsertError } = await supabase.from("goals").upsert(
@@ -497,23 +519,27 @@ export default function ProgressPage() {
       if (upsertError) throw upsertError;
 
       // Update local state
+      const updatedGoal = {
+        id: editingExercise.goal?.id || "",
+        user_id: user.id,
+        exercise_id: editingExercise.id,
+        year: currentYear,
+        goal_reps: goalReps,
+        created_at: editingExercise.goal?.created_at || new Date().toISOString(),
+      };
+
       setExercises((prev) =>
         prev.map((e) =>
           e.id === editingExercise.id
-            ? {
-                ...e,
-                goal: {
-                  id: e.goal?.id || "",
-                  user_id: user.id,
-                  exercise_id: e.id,
-                  year: currentYear,
-                  goal_reps: goalReps,
-                  created_at: e.goal?.created_at || new Date().toISOString(),
-                },
-              }
+            ? { ...e, goal: updatedGoal }
             : e
         )
       );
+
+      // Also update selected exercise if viewing detail
+      if (selectedRepExercise?.id === editingExercise.id) {
+        setSelectedRepExercise((prev) => prev ? { ...prev, goal: updatedGoal } : null);
+      }
 
       setShowRepGoalModal(false);
       setEditingExercise(null);
@@ -1524,10 +1550,7 @@ export default function ProgressPage() {
                               <button
                                 key={period}
                                 type="button"
-                                onClick={() => {
-                                  setEditingRepPeriod(period);
-                                  openRepGoalModal(exercise);
-                                }}
+                                onClick={() => openRepGoalModal(exercise, period)}
                                 className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors hover:bg-muted ${
                                   isActive
                                     ? "border-blue-500 bg-blue-500/5"
@@ -1815,31 +1838,18 @@ export default function ProgressPage() {
             </div>
 
             <p className="mb-4 text-sm text-muted-foreground">
-              Set your yearly goal for {editingExercise.name.toLowerCase()}.
+              Set your {editingRepPeriod} goal for {editingExercise.name.toLowerCase()}.
             </p>
-
-            {/* Current progress */}
-            {editingExercise.goal && (
-              <div className="mb-4 rounded-xl bg-muted/50 p-3">
-                <p className="text-xs text-muted-foreground">Current Progress</p>
-                <p className="text-lg font-bold">
-                  {editingExercise.yearReps.toLocaleString()}{" "}
-                  <span className="text-sm font-normal text-muted-foreground">
-                    / {editingExercise.goal.goal_reps.toLocaleString()} reps
-                  </span>
-                </p>
-              </div>
-            )}
 
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">
-                Yearly Target (reps)
+                {editingRepPeriod === "weekly" ? "Weekly" : editingRepPeriod === "monthly" ? "Monthly" : "Yearly"} Target (reps)
               </label>
               <input
                 type="number"
                 value={repGoalValue}
                 onChange={(e) => setRepGoalValue(e.target.value)}
-                placeholder="e.g., 10000"
+                placeholder={editingRepPeriod === "weekly" ? "e.g., 200" : editingRepPeriod === "monthly" ? "e.g., 800" : "e.g., 10000"}
                 min="1"
                 inputMode="numeric"
                 className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-center text-lg font-bold focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
