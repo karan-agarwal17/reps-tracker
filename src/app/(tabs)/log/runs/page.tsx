@@ -1,22 +1,17 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-import type { Run } from "@/lib/supabase/types";
+import { useLocalDate } from "@/hooks/useLocalDate";
+import { useRuns } from "@/hooks/useData";
 import { ListPageSkeleton } from "@/components/Skeleton";
 
 type FilterPeriod = "week" | "month" | "year";
 type RunType = "indoor" | "outdoor";
 
 export default function RunsPage() {
-  const { user } = useAuth();
   const localDate = useLocalDate();
-  const [runs, setRuns] = useState<Run[]>([]);
   const [filter, setFilter] = useState<FilterPeriod>("week");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -29,54 +24,22 @@ export default function RunsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const getDateRange = useCallback(() => {
-    const [year, month] = localDate.split("-").map(Number);
+  const {
+    runs,
+    isLoading: loading,
+    addRun: addRunMutation,
+    deleteRun: deleteRunMutation,
+  } = useRuns(filter);
 
-    switch (filter) {
-      case "week":
-        return { start: getWeekStartDate(localDate), end: localDate };
-      case "month":
-        const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-        return { start: monthStart, end: localDate };
-      case "year":
-        return { start: `${year}-01-01`, end: `${year}-12-31` };
-      default:
-        return { start: localDate, end: localDate };
-    }
-  }, [localDate, filter]);
+  const resetForm = () => {
+    setNewRunDate(localDate);
+    setNewRunType("outdoor");
+    setNewRunDistance("");
+    setNewRunNotes("");
+  };
 
-  const fetchRuns = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      const { start, end } = getDateRange();
-
-      const { data, error: fetchError } = await supabase
-        .from("runs")
-        .select("*")
-        .eq("user_id", user.id)
-        .gte("run_date", start)
-        .lte("run_date", end)
-        .order("run_date", { ascending: false });
-
-      if (fetchError) throw fetchError;
-      setRuns(data || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch runs");
-    }
-  }, [user, getDateRange]);
-
-  useEffect(() => {
-    const init = async () => {
-      setLoading(true);
-      await fetchRuns();
-      setLoading(false);
-    };
-    init();
-  }, [fetchRuns]);
-
-  const addRun = async () => {
-    if (!user || !newRunDate || !newRunDistance) return;
+  const handleAddRun = async () => {
+    if (!newRunDate || !newRunDistance) return;
 
     const distance = parseFloat(newRunDistance);
     if (isNaN(distance) || distance <= 0) {
@@ -85,60 +48,27 @@ export default function RunsPage() {
     }
 
     setAddingRun(true);
-    try {
-      const { data, error: insertError } = await supabase
-        .from("runs")
-        .insert({
-          user_id: user.id,
-          run_date: newRunDate,
-          run_type: newRunType,
-          distance_miles: distance,
-          notes: newRunNotes.trim() || null,
-        })
-        .select()
-        .single();
+    const { error } = await addRunMutation(newRunDate, newRunType, distance, newRunNotes);
 
-      if (insertError) throw insertError;
-
-      setRuns((prev) =>
-        [data, ...prev].sort(
-          (a, b) => new Date(b.run_date).getTime() - new Date(a.run_date).getTime()
-        )
-      );
+    if (error) {
+      setError(error.message);
+    } else {
       resetForm();
       setShowAddModal(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add run");
     }
     setAddingRun(false);
   };
 
-  const deleteRun = async (id: string) => {
-    if (!user) return;
-
+  const handleDeleteRun = async (id: string) => {
     setDeleting(true);
-    try {
-      const { error: deleteError } = await supabase
-        .from("runs")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user.id);
+    const { error } = await deleteRunMutation(id);
 
-      if (deleteError) throw deleteError;
-
-      setRuns((prev) => prev.filter((r) => r.id !== id));
+    if (error) {
+      setError(error.message);
+    } else {
       setDeleteId(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete run");
     }
     setDeleting(false);
-  };
-
-  const resetForm = () => {
-    setNewRunDate(localDate);
-    setNewRunType("outdoor");
-    setNewRunDistance("");
-    setNewRunNotes("");
   };
 
   const filterLabels: Record<FilterPeriod, string> = {
@@ -373,7 +303,7 @@ export default function RunsPage() {
               </button>
               <button
                 type="button"
-                onClick={addRun}
+                onClick={handleAddRun}
                 disabled={!newRunDate || !newRunDistance || addingRun}
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
@@ -392,7 +322,7 @@ export default function RunsPage() {
             <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this run.</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => deleteRun(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
+              <button type="button" onClick={() => handleDeleteRun(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
                 {deleting ? "Deleting..." : "Delete"}
               </button>
             </div>

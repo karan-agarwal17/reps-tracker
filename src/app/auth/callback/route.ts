@@ -4,9 +4,7 @@ import { NextResponse } from "next/server";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  // Default to /login to let the client-side auth handler manage routing
-  // based on onboarding status
-  const next = searchParams.get("next") ?? "/login";
+  const next = searchParams.get("next") ?? "/";
 
   if (code) {
     const supabase = createClient(
@@ -17,10 +15,11 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      // Redirect to home - the client-side auth handler will detect
+      // PASSWORD_RECOVERY event and redirect to /reset-password
       return NextResponse.redirect(`${origin}${next}`);
     }
   }
 
-  // Return the user to an error page with instructions
   return NextResponse.redirect(`${origin}/login?error=auth_callback_error`);
 }

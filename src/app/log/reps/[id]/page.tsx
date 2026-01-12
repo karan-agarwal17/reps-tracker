@@ -40,126 +40,83 @@ export default function ExerciseDetailPage({ params }: PageProps) {
   const pendingSaveRef = useRef<number | null>(null);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const fetchExercise = useCallback(async () => {
-    if (!user) return;
-
-    const { data, error: fetchError } = await supabase
-      .from("exercises")
-      .select("*")
-      .eq("id", exerciseId)
-      .eq("user_id", user.id)
-      .single();
-
-    if (fetchError) throw fetchError;
-    setExercise(data);
-  }, [user, exerciseId]);
-
-  const fetchTodayReps = useCallback(async () => {
-    if (!user) return;
-
-    const { data, error: fetchError } = await supabase
-      .from("daily_totals")
-      .select("reps")
-      .eq("user_id", user.id)
-      .eq("exercise_id", exerciseId)
-      .eq("log_date", localDate)
-      .single();
-
-    if (fetchError && fetchError.code !== "PGRST116") throw fetchError;
-    setTodayReps(data?.reps || 0);
-  }, [user, exerciseId, localDate]);
-
-  const fetchWeekReps = useCallback(async () => {
-    if (!user) return;
-
-    if (selectedYear !== currentYear) {
-      setWeekReps(0);
-      return;
-    }
-
-    const weekStart = getWeekStartDate(localDate);
-
-    const { data, error: fetchError } = await supabase
-      .from("daily_totals")
-      .select("reps")
-      .eq("user_id", user.id)
-      .eq("exercise_id", exerciseId)
-      .gte("log_date", weekStart)
-      .lte("log_date", localDate);
-
-    if (fetchError) throw fetchError;
-
-    const total = data?.reduce((sum, row) => sum + row.reps, 0) || 0;
-    setWeekReps(total);
-  }, [user, exerciseId, localDate, selectedYear, currentYear]);
-
-  const fetchYearReps = useCallback(async () => {
-    if (!user) return;
-
-    const yearStart = `${selectedYear}-01-01`;
-    const yearEnd = `${selectedYear}-12-31`;
-
-    const { data, error: fetchError } = await supabase
-      .from("daily_totals")
-      .select("reps")
-      .eq("user_id", user.id)
-      .eq("exercise_id", exerciseId)
-      .gte("log_date", yearStart)
-      .lte("log_date", yearEnd);
-
-    if (fetchError) throw fetchError;
-
-    const total = data?.reduce((sum, row) => sum + row.reps, 0) || 0;
-    setYearReps(total);
-  }, [user, exerciseId, selectedYear]);
-
-  const fetchGoal = useCallback(async () => {
-    if (!user) return;
-
-    const { data, error: fetchError } = await supabase
-      .from("goals")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("exercise_id", exerciseId)
-      .eq("year", selectedYear)
-      .single();
-
-    if (fetchError && fetchError.code !== "PGRST116") throw fetchError;
-    setGoal(data || null);
-    setGoalInput(data?.goal_reps?.toString() || "");
-  }, [user, exerciseId, selectedYear]);
-
+  // Load all data atomically to prevent progressive rendering
   useEffect(() => {
-    const init = async () => {
+    const loadAllData = async () => {
+      if (!user) return;
+
       setLoading(true);
       setError(null);
-      try {
-        await fetchExercise();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load exercise");
-      }
-      setLoading(false);
-    };
-    init();
-  }, [fetchExercise]);
 
-  useEffect(() => {
-    if (!exercise) return;
-
-    const fetchData = async () => {
       try {
-        await Promise.all([
-          fetchTodayReps(),
-          fetchWeekReps(),
-          fetchYearReps(),
-          fetchGoal(),
+        // Fetch exercise first
+        const { data: exerciseData, error: exerciseError } = await supabase
+          .from("exercises")
+          .select("*")
+          .eq("id", exerciseId)
+          .eq("user_id", user.id)
+          .single();
+
+        if (exerciseError) throw exerciseError;
+
+        // Fetch all other data in parallel
+        const weekStart = getWeekStartDate(localDate);
+        const yearStart = `${selectedYear}-01-01`;
+        const yearEnd = `${selectedYear}-12-31`;
+
+        const [todayData, weekData, yearData, goalData] = await Promise.all([
+          supabase
+            .from("daily_totals")
+            .select("reps")
+            .eq("user_id", user.id)
+            .eq("exercise_id", exerciseId)
+            .eq("log_date", localDate)
+            .single(),
+          selectedYear === currentYear
+            ? supabase
+                .from("daily_totals")
+                .select("reps")
+                .eq("user_id", user.id)
+                .eq("exercise_id", exerciseId)
+                .gte("log_date", weekStart)
+                .lte("log_date", localDate)
+            : Promise.resolve({ data: [], error: null }),
+          supabase
+            .from("daily_totals")
+            .select("reps")
+            .eq("user_id", user.id)
+            .eq("exercise_id", exerciseId)
+            .gte("log_date", yearStart)
+            .lte("log_date", yearEnd),
+          supabase
+            .from("goals")
+            .select("*")
+            .eq("user_id", user.id)
+            .eq("exercise_id", exerciseId)
+            .eq("year", selectedYear)
+            .single(),
         ]);
+
+        // Update all state at once
+        setExercise(exerciseData);
+        setTodayReps(todayData.data?.reps || 0);
+        setWeekReps(
+          selectedYear === currentYear
+            ? weekData.data?.reduce((sum: number, row: { reps: number }) => sum + row.reps, 0) || 0
+            : 0
+        );
+        setYearReps(yearData.data?.reduce((sum: number, row: { reps: number }) => sum + row.reps, 0) || 0);
+        setGoal(goalData.data || null);
+        setGoalInput(goalData.data?.goal_reps?.toString() || "");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load data");
+      } finally {
+        setLoading(false);
       }
     };
-    fetchData();
-  }, [exercise, selectedYear, fetchTodayReps, fetchWeekReps, fetchYearReps, fetchGoal]);
+
+    loadAllData();
+  }, [user, exerciseId, localDate, selectedYear, currentYear]);
 
   const updateTodayReps = useCallback(
     (newReps: number) => {
@@ -231,7 +188,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     setSavingGoal(true);
 
     try {
-      const { error: upsertError } = await supabase.from("goals").upsert(
+      const { data: savedGoal, error: upsertError } = await supabase.from("goals").upsert(
         {
           user_id: user.id,
           exercise_id: exerciseId,
@@ -239,10 +196,12 @@ export default function ExerciseDetailPage({ params }: PageProps) {
           goal_reps: goalReps,
         },
         { onConflict: "user_id,exercise_id,year" }
-      );
+      ).select().single();
 
       if (upsertError) throw upsertError;
-      await fetchGoal();
+
+      // Update state directly instead of refetching
+      setGoal(savedGoal);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save goal");
     }

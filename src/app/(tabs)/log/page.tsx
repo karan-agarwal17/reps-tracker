@@ -1,17 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-
-type CategoryStats = {
-  reps: { today: number; week: number };
-  gym: { thisMonth: number; lastWorkout: string | null };
-  runs: { thisWeek: number; totalMiles: number };
-  activities: { thisWeek: number };
-};
+import { useLocalDate } from "@/hooks/useLocalDate";
+import { useDashboardStats } from "@/hooks/useData";
 
 const categories = [
   {
@@ -73,10 +65,8 @@ const categories = [
 ];
 
 export default function LogDashboard() {
-  const { user } = useAuth();
   const localDate = useLocalDate();
-  const [stats, setStats] = useState<CategoryStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { stats, isLoading: loading } = useDashboardStats();
 
   const formattedDate = useMemo(() => {
     const [year, month, day] = localDate.split("-").map(Number);
@@ -87,84 +77,6 @@ export default function LogDashboard() {
       day: "numeric",
     });
   }, [localDate]);
-
-  const fetchStats = useCallback(async () => {
-    if (!user) return;
-
-    const [year, month] = localDate.split("-").map(Number);
-    const weekStart = getWeekStartDate(localDate);
-    const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-
-    try {
-      // Fetch reps stats
-      const { data: todayReps } = await supabase
-        .from("daily_totals")
-        .select("reps")
-        .eq("user_id", user.id)
-        .eq("log_date", localDate);
-
-      const { data: weekReps } = await supabase
-        .from("daily_totals")
-        .select("reps")
-        .eq("user_id", user.id)
-        .gte("log_date", weekStart)
-        .lte("log_date", localDate);
-
-      // Fetch gym stats
-      const { data: monthGym } = await supabase
-        .from("gym_sessions")
-        .select("session_date")
-        .eq("user_id", user.id)
-        .gte("session_date", monthStart)
-        .lte("session_date", localDate)
-        .order("session_date", { ascending: false });
-
-      // Fetch runs stats
-      const { data: weekRuns } = await supabase
-        .from("runs")
-        .select("distance_miles")
-        .eq("user_id", user.id)
-        .gte("run_date", weekStart)
-        .lte("run_date", localDate);
-
-      // Fetch activities stats
-      const { data: weekActivities } = await supabase
-        .from("activities")
-        .select("id")
-        .eq("user_id", user.id)
-        .gte("activity_date", weekStart)
-        .lte("activity_date", localDate);
-
-      setStats({
-        reps: {
-          today: todayReps?.reduce((sum, r) => sum + r.reps, 0) || 0,
-          week: weekReps?.reduce((sum, r) => sum + r.reps, 0) || 0,
-        },
-        gym: {
-          thisMonth: monthGym?.length || 0,
-          lastWorkout: monthGym?.[0]?.session_date || null,
-        },
-        runs: {
-          thisWeek: weekRuns?.length || 0,
-          totalMiles: weekRuns?.reduce((sum, r) => sum + Number(r.distance_miles), 0) || 0,
-        },
-        activities: {
-          thisWeek: weekActivities?.length || 0,
-        },
-      });
-    } catch (err) {
-      console.error("Failed to fetch stats:", err);
-    }
-  }, [user, localDate]);
-
-  useEffect(() => {
-    const init = async () => {
-      setLoading(true);
-      await fetchStats();
-      setLoading(false);
-    };
-    init();
-  }, [fetchStats]);
 
   const getStatText = (categoryId: string): string => {
     if (!stats) return "";

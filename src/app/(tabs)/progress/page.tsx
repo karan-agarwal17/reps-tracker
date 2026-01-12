@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -13,10 +12,11 @@ import type { Exercise, Goal, FitnessGoal } from "@/lib/supabase/types";
 import { ProgressSkeleton } from "@/components/Skeleton";
 
 type TabView = "calendar" | "goals";
-type GoalsView = "list" | "gym" | "run" | "rep";
+type GoalsView = "list" | "gym" | "run" | "rep" | "rep-detail";
 
 type ExerciseProgress = Exercise & {
   weekReps: number;
+  monthReps: number;
   yearReps: number;
   goal: Goal | null;
   dailyGoal: number;
@@ -70,7 +70,7 @@ export default function ProgressPage() {
   const [weeklyGymDays, setWeeklyGymDays] = useState(0);
   const [weeklyRunDays, setWeeklyRunDays] = useState(0);
 
-  // Add/Edit goal modal state
+  // Add/Edit goal modal state (gym/run)
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoalType, setEditingGoalType] = useState<"gym" | "run">("gym");
   const [editingGoalPeriod, setEditingGoalPeriod] = useState<
@@ -78,6 +78,16 @@ export default function ProgressPage() {
   >("weekly");
   const [editingGoalValue, setEditingGoalValue] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
+
+  // Rep goal modal state
+  const [showRepGoalModal, setShowRepGoalModal] = useState(false);
+  const [editingExercise, setEditingExercise] = useState<ExerciseProgress | null>(null);
+  const [repGoalValue, setRepGoalValue] = useState("");
+  const [savingRepGoal, setSavingRepGoal] = useState(false);
+
+  // Rep goal detail view state
+  const [selectedRepExercise, setSelectedRepExercise] = useState<ExerciseProgress | null>(null);
+  const [editingRepPeriod, setEditingRepPeriod] = useState<"weekly" | "monthly" | "yearly">("yearly");
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -105,34 +115,52 @@ export default function ProgressPage() {
       });
 
       const weekStart = getWeekStartDate(localDate);
-      const { data: weekData, error: weekError } = await supabase
-        .from("daily_totals")
-        .select("exercise_id, reps")
-        .eq("user_id", user.id)
-        .gte("log_date", weekStart)
-        .lte("log_date", localDate);
+      const [year, month] = localDate.split("-").map(Number);
+      const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
 
-      if (weekError) throw weekError;
+      const [weekResult, monthResult, yearResult] = await Promise.all([
+        supabase
+          .from("daily_totals")
+          .select("exercise_id, reps")
+          .eq("user_id", user.id)
+          .gte("log_date", weekStart)
+          .lte("log_date", localDate),
+        supabase
+          .from("daily_totals")
+          .select("exercise_id, reps")
+          .eq("user_id", user.id)
+          .gte("log_date", monthStart)
+          .lte("log_date", localDate),
+        supabase
+          .from("daily_totals")
+          .select("exercise_id, reps")
+          .eq("user_id", user.id)
+          .gte("log_date", `${currentYear}-01-01`)
+          .lte("log_date", `${currentYear}-12-31`),
+      ]);
 
-      const { data: yearData, error: yearError } = await supabase
-        .from("daily_totals")
-        .select("exercise_id, reps")
-        .eq("user_id", user.id)
-        .gte("log_date", `${currentYear}-01-01`)
-        .lte("log_date", `${currentYear}-12-31`);
-
-      if (yearError) throw yearError;
+      if (weekResult.error) throw weekResult.error;
+      if (monthResult.error) throw monthResult.error;
+      if (yearResult.error) throw yearResult.error;
 
       const weekRepsMap = new Map<string, number>();
-      weekData?.forEach((row) => {
+      weekResult.data?.forEach((row) => {
         weekRepsMap.set(
           row.exercise_id,
           (weekRepsMap.get(row.exercise_id) || 0) + row.reps
         );
       });
 
+      const monthRepsMap = new Map<string, number>();
+      monthResult.data?.forEach((row) => {
+        monthRepsMap.set(
+          row.exercise_id,
+          (monthRepsMap.get(row.exercise_id) || 0) + row.reps
+        );
+      });
+
       const yearRepsMap = new Map<string, number>();
-      yearData?.forEach((row) => {
+      yearResult.data?.forEach((row) => {
         yearRepsMap.set(
           row.exercise_id,
           (yearRepsMap.get(row.exercise_id) || 0) + row.reps
@@ -144,6 +172,7 @@ export default function ProgressPage() {
         (exercise) => {
           const goal = goalMap.get(exercise.id) || null;
           const yearReps = yearRepsMap.get(exercise.id) || 0;
+          const monthReps = monthRepsMap.get(exercise.id) || 0;
           const weekReps = weekRepsMap.get(exercise.id) || 0;
 
           let dailyGoal = 0;
@@ -158,6 +187,7 @@ export default function ProgressPage() {
           return {
             ...exercise,
             weekReps,
+            monthReps,
             yearReps,
             goal,
             dailyGoal,
@@ -436,6 +466,62 @@ export default function ProgressPage() {
       console.error("Failed to save goal:", err);
     }
     setSavingGoal(false);
+  };
+
+  const openRepGoalModal = (exercise: ExerciseProgress) => {
+    setEditingExercise(exercise);
+    setRepGoalValue(exercise.goal?.goal_reps?.toString() || "");
+    setShowRepGoalModal(true);
+  };
+
+  const saveRepGoal = async () => {
+    if (!user || !editingExercise || !repGoalValue) return;
+
+    setSavingRepGoal(true);
+    try {
+      const goalReps = parseInt(repGoalValue);
+      if (isNaN(goalReps) || goalReps < 1) {
+        throw new Error("Invalid goal value");
+      }
+
+      const { error: upsertError } = await supabase.from("goals").upsert(
+        {
+          user_id: user.id,
+          exercise_id: editingExercise.id,
+          year: currentYear,
+          goal_reps: goalReps,
+        },
+        { onConflict: "user_id,exercise_id,year" }
+      );
+
+      if (upsertError) throw upsertError;
+
+      // Update local state
+      setExercises((prev) =>
+        prev.map((e) =>
+          e.id === editingExercise.id
+            ? {
+                ...e,
+                goal: {
+                  id: e.goal?.id || "",
+                  user_id: user.id,
+                  exercise_id: e.id,
+                  year: currentYear,
+                  goal_reps: goalReps,
+                  created_at: e.goal?.created_at || new Date().toISOString(),
+                },
+              }
+            : e
+        )
+      );
+
+      setShowRepGoalModal(false);
+      setEditingExercise(null);
+      setRepGoalValue("");
+    } catch (err) {
+      console.error("Failed to save rep goal:", err);
+    }
+    setSavingRepGoal(false);
   };
 
   const openGoalModal = (
@@ -1209,9 +1295,9 @@ export default function ProgressPage() {
                 );
               })()}
             </>
-          ) : (
+          ) : goalsView === "rep" ? (
             <>
-              {/* Rep Goals Detail View */}
+              {/* Rep Goals List View */}
               <div className="mb-4 flex items-center gap-3">
                 <button
                   type="button"
@@ -1254,10 +1340,14 @@ export default function ProgressPage() {
                         exercise.yearReps >= exercise.goal.goal_reps;
 
                       return (
-                        <Link
+                        <button
                           key={exercise.id}
-                          href={`/log/reps/${exercise.id}?from=goals`}
-                          className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:bg-muted"
+                          type="button"
+                          onClick={() => {
+                            setSelectedRepExercise(exercise);
+                            setGoalsView("rep-detail");
+                          }}
+                          className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted"
                         >
                           <div className="flex-1">
                             <p className="text-sm font-medium">
@@ -1301,7 +1391,7 @@ export default function ProgressPage() {
                               d="m8.25 4.5 7.5 7.5-7.5 7.5"
                             />
                           </svg>
-                        </Link>
+                        </button>
                       );
                     })}
                   </div>
@@ -1315,7 +1405,206 @@ export default function ProgressPage() {
                 )}
               </section>
             </>
-          )}
+          ) : goalsView === "rep-detail" && selectedRepExercise ? (
+            <>
+              {/* Rep Goal Detail View (like Gym/Run) */}
+              <div className="mb-4 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoalsView("rep");
+                    setSelectedRepExercise(null);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2}
+                    stroke="currentColor"
+                    className="h-5 w-5"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M15.75 19.5 8.25 12l7.5-7.5"
+                    />
+                  </svg>
+                </button>
+                <h2 className="text-lg font-semibold">{selectedRepExercise.name} Goal</h2>
+              </div>
+
+              {(() => {
+                const exercise = selectedRepExercise;
+                const yearlyGoal = exercise.goal?.goal_reps || 0;
+
+                // Calculate projections based on yearly goal
+                const weeksInYear = 52;
+                const monthsInYear = 12;
+                const weeklyProjected = yearlyGoal > 0 ? Math.round(yearlyGoal / weeksInYear) : 0;
+                const monthlyProjected = yearlyGoal > 0 ? Math.round(yearlyGoal / monthsInYear) : 0;
+
+                const getTarget = (period: "weekly" | "monthly" | "yearly") => {
+                  if (!yearlyGoal) return null;
+                  switch (period) {
+                    case "weekly": return weeklyProjected;
+                    case "monthly": return monthlyProjected;
+                    case "yearly": return yearlyGoal;
+                  }
+                };
+
+                const getCurrent = (period: "weekly" | "monthly" | "yearly") => {
+                  switch (period) {
+                    case "weekly": return exercise.weekReps;
+                    case "monthly": return exercise.monthReps;
+                    case "yearly": return exercise.yearReps;
+                  }
+                };
+
+                return (
+                  <section className="space-y-4">
+                    {/* Current Progress */}
+                    <div className="rounded-xl border border-border bg-card p-4">
+                      <h3 className="mb-3 text-sm font-medium text-muted-foreground">
+                        Current Progress
+                      </h3>
+                      <div className="grid grid-cols-3 gap-3 text-center">
+                        <div>
+                          <p className="text-xl font-bold tabular-nums text-blue-500">
+                            {exercise.weekReps.toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            This Week
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xl font-bold tabular-nums text-blue-500">
+                            {exercise.monthReps.toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            This Month
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xl font-bold tabular-nums text-blue-500">
+                            {exercise.yearReps.toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            This Year
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Goal Selection */}
+                    <div className="rounded-xl border border-border bg-card p-4">
+                      <h3 className="mb-3 text-sm font-medium text-muted-foreground">
+                        Set Your Goal
+                      </h3>
+                      <p className="mb-4 text-xs text-muted-foreground">
+                        Choose a period and target. Other periods will be
+                        calculated automatically.
+                      </p>
+                      <div className="space-y-2">
+                        {(["weekly", "monthly", "yearly"] as const).map(
+                          (period) => {
+                            // For now, only yearly is "active" since that's what we store
+                            const isActive = period === "yearly" && yearlyGoal > 0;
+                            const current = getCurrent(period);
+                            const target = getTarget(period);
+                            const percentage = target
+                              ? Math.min(
+                                  Math.round((current / target) * 100),
+                                  100
+                                )
+                              : 0;
+
+                            return (
+                              <button
+                                key={period}
+                                type="button"
+                                onClick={() => {
+                                  setEditingRepPeriod(period);
+                                  openRepGoalModal(exercise);
+                                }}
+                                className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors hover:bg-muted ${
+                                  isActive
+                                    ? "border-blue-500 bg-blue-500/5"
+                                    : "border-border bg-card"
+                                }`}
+                              >
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-sm font-medium capitalize">
+                                      {period}
+                                    </p>
+                                    {isActive && (
+                                      <span className="rounded-full bg-blue-500 px-2 py-0.5 text-xs font-medium text-white">
+                                        Active
+                                      </span>
+                                    )}
+                                  </div>
+                                  {target ? (
+                                    <>
+                                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                                        <div
+                                          className={`h-full rounded-full transition-all duration-300 ${
+                                            percentage >= 100
+                                              ? "bg-green-500"
+                                              : "bg-blue-500"
+                                          }`}
+                                          style={{ width: `${percentage}%` }}
+                                        />
+                                      </div>
+                                      <p className="mt-1 text-xs text-muted-foreground">
+                                        {current.toLocaleString()} / {target.toLocaleString()} reps ({percentage}
+                                        %)
+                                        {!isActive && " projected"}
+                                      </p>
+                                    </>
+                                  ) : (
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      Tap to set goal
+                                    </p>
+                                  )}
+                                </div>
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  strokeWidth={2}
+                                  stroke="currentColor"
+                                  className="h-4 w-4 text-muted-foreground"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="m8.25 4.5 7.5 7.5-7.5 7.5"
+                                  />
+                                </svg>
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Calculation Info */}
+                    {yearlyGoal > 0 && (
+                      <div className="rounded-xl border border-border bg-muted/50 p-4">
+                        <p className="text-xs text-muted-foreground">
+                          <strong>Auto-calculation:</strong> Based on your yearly goal of{" "}
+                          {yearlyGoal.toLocaleString()} reps, that&apos;s ~{weeklyProjected.toLocaleString()} reps/week
+                          and ~{monthlyProjected.toLocaleString()} reps/month.
+                        </p>
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+            </>
+          ) : null}
         </>
       )}
 
@@ -1488,6 +1777,94 @@ export default function ProgressPage() {
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
                 {savingGoal ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rep Goal Modal */}
+      {showRepGoalModal && editingExercise && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-semibold">{editingExercise.name} Goal</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRepGoalModal(false);
+                  setEditingExercise(null);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={2}
+                  stroke="currentColor"
+                  className="h-5 w-5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18 18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <p className="mb-4 text-sm text-muted-foreground">
+              Set your yearly goal for {editingExercise.name.toLowerCase()}.
+            </p>
+
+            {/* Current progress */}
+            {editingExercise.goal && (
+              <div className="mb-4 rounded-xl bg-muted/50 p-3">
+                <p className="text-xs text-muted-foreground">Current Progress</p>
+                <p className="text-lg font-bold">
+                  {editingExercise.yearReps.toLocaleString()}{" "}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    / {editingExercise.goal.goal_reps.toLocaleString()} reps
+                  </span>
+                </p>
+              </div>
+            )}
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">
+                Yearly Target (reps)
+              </label>
+              <input
+                type="number"
+                value={repGoalValue}
+                onChange={(e) => setRepGoalValue(e.target.value)}
+                placeholder="e.g., 10000"
+                min="1"
+                inputMode="numeric"
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-center text-lg font-bold focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                autoFocus
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRepGoalModal(false);
+                  setEditingExercise(null);
+                }}
+                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveRepGoal}
+                disabled={!repGoalValue || savingRepGoal}
+                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {savingRepGoal ? "Saving..." : "Save"}
               </button>
             </div>
           </div>

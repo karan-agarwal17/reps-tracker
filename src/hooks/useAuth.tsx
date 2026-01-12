@@ -92,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const initializedRef = useRef(false);
+  const isPasswordRecoveryRef = useRef(false);
 
   useEffect(() => {
     // Prevent double initialization in strict mode
@@ -140,11 +141,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(newSession);
       setUser(newSession?.user ?? null);
 
-      if ((event === "SIGNED_IN" || event === "USER_UPDATED") && newSession?.user) {
+      if (event === "PASSWORD_RECOVERY") {
+        // User clicked password reset link - set flag and redirect to reset page
+        isPasswordRecoveryRef.current = true;
+        router.push("/reset-password");
+      } else if ((event === "SIGNED_IN" || event === "USER_UPDATED") && newSession?.user) {
+        // Skip redirect if this is a password recovery flow
+        if (isPasswordRecoveryRef.current) {
+          return;
+        }
         checkOnboardingAndRedirect(newSession.user.id, router);
       } else if (event === "SIGNED_OUT") {
         // Clear the checked users cache so the next login will properly check onboarding
         checkedUsers.clear();
+        isPasswordRecoveryRef.current = false;
         router.push("/login");
       }
     });

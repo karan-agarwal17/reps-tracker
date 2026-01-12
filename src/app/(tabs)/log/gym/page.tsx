@@ -1,21 +1,16 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-import type { GymSession } from "@/lib/supabase/types";
+import { useLocalDate } from "@/hooks/useLocalDate";
+import { useGymSessions } from "@/hooks/useData";
 import { ListPageSkeleton } from "@/components/Skeleton";
 
 type FilterPeriod = "week" | "month" | "year";
 
 export default function GymPage() {
-  const { user } = useAuth();
   const localDate = useLocalDate();
-  const [sessions, setSessions] = useState<GymSession[]>([]);
   const [filter, setFilter] = useState<FilterPeriod>("month");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -26,105 +21,37 @@ export default function GymPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const getDateRange = useCallback(() => {
-    const [year, month] = localDate.split("-").map(Number);
+  const {
+    sessions,
+    isLoading: loading,
+    addSession: addSessionMutation,
+    deleteSession: deleteSessionMutation,
+  } = useGymSessions(filter);
 
-    switch (filter) {
-      case "week":
-        return { start: getWeekStartDate(localDate), end: localDate };
-      case "month":
-        const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-        return { start: monthStart, end: localDate };
-      case "year":
-        return { start: `${year}-01-01`, end: `${year}-12-31` };
-      default:
-        return { start: localDate, end: localDate };
-    }
-  }, [localDate, filter]);
-
-  const fetchSessions = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      const { start, end } = getDateRange();
-
-      const { data, error: fetchError } = await supabase
-        .from("gym_sessions")
-        .select("*")
-        .eq("user_id", user.id)
-        .gte("session_date", start)
-        .lte("session_date", end)
-        .order("session_date", { ascending: false });
-
-      if (fetchError) throw fetchError;
-      setSessions(data || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch sessions");
-    }
-  }, [user, getDateRange]);
-
-  useEffect(() => {
-    const init = async () => {
-      setLoading(true);
-      await fetchSessions();
-      setLoading(false);
-    };
-    init();
-  }, [fetchSessions]);
-
-  const addSession = async () => {
-    if (!user || !newSessionDate) return;
+  const handleAddSession = async () => {
+    if (!newSessionDate) return;
 
     setAddingSession(true);
-    try {
-      const { data, error: insertError } = await supabase
-        .from("gym_sessions")
-        .upsert(
-          {
-            user_id: user.id,
-            session_date: newSessionDate,
-            notes: newSessionNotes.trim() || null,
-          },
-          { onConflict: "user_id,session_date" }
-        )
-        .select()
-        .single();
+    const { error } = await addSessionMutation(newSessionDate, newSessionNotes);
 
-      if (insertError) throw insertError;
-
-      // Update local state
-      setSessions((prev) => {
-        const filtered = prev.filter((s) => s.session_date !== newSessionDate);
-        return [data, ...filtered].sort(
-          (a, b) => new Date(b.session_date).getTime() - new Date(a.session_date).getTime()
-        );
-      });
+    if (error) {
+      setError(error.message);
+    } else {
       setNewSessionDate(localDate);
       setNewSessionNotes("");
       setShowAddModal(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add session");
     }
     setAddingSession(false);
   };
 
-  const deleteSession = async (id: string) => {
-    if (!user) return;
-
+  const handleDeleteSession = async (id: string) => {
     setDeleting(true);
-    try {
-      const { error: deleteError } = await supabase
-        .from("gym_sessions")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user.id);
+    const { error } = await deleteSessionMutation(id);
 
-      if (deleteError) throw deleteError;
-
-      setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (error) {
+      setError(error.message);
+    } else {
       setDeleteId(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete session");
     }
     setDeleting(false);
   };
@@ -307,7 +234,7 @@ export default function GymPage() {
               </button>
               <button
                 type="button"
-                onClick={addSession}
+                onClick={handleAddSession}
                 disabled={!newSessionDate || addingSession}
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
@@ -326,7 +253,7 @@ export default function GymPage() {
             <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this gym session.</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => deleteSession(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
+              <button type="button" onClick={() => handleDeleteSession(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
                 {deleting ? "Deleting..." : "Delete"}
               </button>
             </div>

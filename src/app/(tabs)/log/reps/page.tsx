@@ -46,75 +46,59 @@ export default function RepsPage() {
     }
   }, [localDate, filter, selectedYear]);
 
-  const fetchExercises = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("exercises")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true });
-
-      if (fetchError) throw fetchError;
-
-      const uniqueExercises =
-        data?.filter(
-          (exercise, index, self) =>
-            index === self.findIndex((e) => e.id === exercise.id)
-        ) || [];
-
-      setExercises(uniqueExercises);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to fetch exercises"
-      );
-    }
-  }, [user]);
-
-  const fetchTotals = useCallback(async () => {
-    if (!user || exercises.length === 0) {
-      setTotals({});
-      return;
-    }
-
-    try {
-      const { start, end } = getDateRange();
-
-      const { data, error: fetchError } = await supabase
-        .from("daily_totals")
-        .select("exercise_id, reps")
-        .eq("user_id", user.id)
-        .gte("log_date", start)
-        .lte("log_date", end);
-
-      if (fetchError) throw fetchError;
-
-      const newTotals: Record<string, number> = {};
-      data?.forEach((row) => {
-        newTotals[row.exercise_id] =
-          (newTotals[row.exercise_id] || 0) + row.reps;
-      });
-      setTotals(newTotals);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch totals");
-    }
-  }, [user, exercises.length, getDateRange]);
-
+  // Load all data atomically to prevent progressive rendering
   useEffect(() => {
-    const init = async () => {
+    const loadAllData = async () => {
+      if (!user) return;
+
       setLoading(true);
-      await fetchExercises();
-      setLoading(false);
-    };
-    init();
-  }, [fetchExercises]);
+      setError(null);
 
-  useEffect(() => {
-    if (exercises.length > 0) {
-      fetchTotals();
-    }
-  }, [exercises, fetchTotals, filter]);
+      try {
+        const { start, end } = getDateRange();
+
+        // Fetch exercises and totals in parallel
+        const [exercisesRes, totalsRes] = await Promise.all([
+          supabase
+            .from("exercises")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: true }),
+          supabase
+            .from("daily_totals")
+            .select("exercise_id, reps")
+            .eq("user_id", user.id)
+            .gte("log_date", start)
+            .lte("log_date", end),
+        ]);
+
+        if (exercisesRes.error) throw exercisesRes.error;
+        if (totalsRes.error) throw totalsRes.error;
+
+        const uniqueExercises =
+          exercisesRes.data?.filter(
+            (exercise, index, self) =>
+              index === self.findIndex((e) => e.id === exercise.id)
+          ) || [];
+
+        const newTotals: Record<string, number> = {};
+        totalsRes.data?.forEach((row) => {
+          newTotals[row.exercise_id] =
+            (newTotals[row.exercise_id] || 0) + row.reps;
+        });
+
+        // Update all state at once
+        setExercises(uniqueExercises);
+        setTotals(newTotals);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to fetch data");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadAllData();
+  }, [user, filter, selectedYear, getDateRange]);
 
   const addExercise = async () => {
     if (!user || !newExerciseName.trim()) return;
