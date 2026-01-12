@@ -13,6 +13,7 @@ import { ProgressSkeleton } from "@/components/Skeleton";
 
 type TabView = "calendar" | "goals";
 type GoalsView = "list" | "gym" | "run" | "rep" | "rep-detail";
+type CalendarViewMode = "day" | "week" | "month";
 
 type ExerciseProgress = Exercise & {
   weekReps: number;
@@ -49,6 +50,8 @@ export default function ProgressPage() {
 
   const [activeTab, setActiveTab] = useState<TabView>("calendar");
   const [goalsView, setGoalsView] = useState<GoalsView>("list");
+  const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>("month");
+  const [selectedDate, setSelectedDate] = useState(localDate);
   const [exercises, setExercises] = useState<ExerciseProgress[]>([]);
   const [calendarData, setCalendarData] = useState<CalendarData>({});
   const [monthStats, setMonthStats] = useState({
@@ -682,6 +685,104 @@ export default function ProgressPage() {
     });
   };
 
+  // Day navigation
+  const prevDay = () => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() - 1);
+    const newDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    setSelectedDate(newDate);
+    // Update month if needed
+    if (date.getMonth() + 1 !== currentMonth.month || date.getFullYear() !== currentMonth.year) {
+      setCurrentMonth({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    }
+  };
+
+  const nextDay = () => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() + 1);
+    const newDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    setSelectedDate(newDate);
+    // Update month if needed
+    if (date.getMonth() + 1 !== currentMonth.month || date.getFullYear() !== currentMonth.year) {
+      setCurrentMonth({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    }
+  };
+
+  // Week navigation
+  const getWeekDates = (dateStr: string) => {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    const dayOfWeek = date.getDay();
+    const weekStart = new Date(date);
+    weekStart.setDate(date.getDate() - dayOfWeek);
+
+    const dates: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(weekStart);
+      day.setDate(weekStart.getDate() + i);
+      dates.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
+    }
+    return dates;
+  };
+
+  const prevWeek = () => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() - 7);
+    const newDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    setSelectedDate(newDate);
+    // Update month if needed
+    if (date.getMonth() + 1 !== currentMonth.month || date.getFullYear() !== currentMonth.year) {
+      setCurrentMonth({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    }
+  };
+
+  const nextWeek = () => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() + 7);
+    const newDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    setSelectedDate(newDate);
+    // Update month if needed
+    if (date.getMonth() + 1 !== currentMonth.month || date.getFullYear() !== currentMonth.year) {
+      setCurrentMonth({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    }
+  };
+
+  const goToToday = () => {
+    setSelectedDate(localDate);
+    const [y, m] = localDate.split("-").map(Number);
+    setCurrentMonth({ year: y, month: m });
+  };
+
+  const formatDayDate = (dateStr: string) => {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
+  const formatWeekRange = (dateStr: string) => {
+    const weekDates = getWeekDates(dateStr);
+    const start = new Date(weekDates[0].split("-").map(Number).join("-"));
+    const end = new Date(weekDates[6].split("-").map(Number).join("-"));
+    const [sy, sm, sd] = weekDates[0].split("-").map(Number);
+    const [ey, em, ed] = weekDates[6].split("-").map(Number);
+    const startDate = new Date(sy, sm - 1, sd);
+    const endDate = new Date(ey, em - 1, ed);
+
+    if (startDate.getMonth() === endDate.getMonth()) {
+      return `${startDate.toLocaleDateString("en-US", { month: "short" })} ${sd} - ${ed}, ${startDate.getFullYear()}`;
+    }
+    return `${startDate.toLocaleDateString("en-US", { month: "short" })} ${sd} - ${endDate.toLocaleDateString("en-US", { month: "short" })} ${ed}, ${endDate.getFullYear()}`;
+  };
+
   const getDateString = (day: number) => {
     return `${currentMonth.year}-${String(currentMonth.month).padStart(
       2,
@@ -756,160 +857,404 @@ export default function ProgressPage() {
 
       {activeTab === "calendar" ? (
         <>
-          {/* Calendar Section */}
-          <section className="rounded-2xl border border-border bg-card p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={prevMonth}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={2}
-                  stroke="currentColor"
-                  className="h-4 w-4"
+          {/* View Mode Selector */}
+          <div className="flex items-center justify-between">
+            <div className="flex gap-1 rounded-lg bg-muted p-1">
+              {(["day", "week", "month"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setCalendarViewMode(mode)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                    calendarViewMode === mode
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15.75 19.5 8.25 12l7.5-7.5"
-                  />
-                </svg>
-              </button>
-              <h2 className="text-lg font-semibold">{monthName}</h2>
-              <button
-                type="button"
-                onClick={nextMonth}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={2}
-                  stroke="currentColor"
-                  className="h-4 w-4"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-                <div key={day} className="py-1">
-                  {day}
-                </div>
+                  {mode}
+                </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={goToToday}
+              className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Today
+            </button>
+          </div>
 
-            <div className="grid grid-cols-7 gap-1">
-              {calendarDays.map((day, index) => {
-                if (day === null) {
-                  return (
-                    <div key={`empty-${index}`} className="aspect-square" />
+          {/* Day View */}
+          {calendarViewMode === "day" && (
+            <>
+              <section className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-4 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={prevDay}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                    </svg>
+                  </button>
+                  <div className="text-center">
+                    <h2 className="text-lg font-semibold">{formatDayDate(selectedDate)}</h2>
+                    {selectedDate === localDate && (
+                      <span className="text-xs text-primary">Today</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={nextDay}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Day Activities */}
+                {(() => {
+                  const activities = calendarData[selectedDate] || {
+                    reps: 0,
+                    gym: false,
+                    run: { count: 0, miles: 0 },
+                    activity: 0,
+                  };
+                  const hasActivity = activities.reps > 0 || activities.gym || activities.run.count > 0 || activities.activity > 0;
+
+                  return hasActivity ? (
+                    <div className="space-y-3">
+                      {activities.reps > 0 && (
+                        <div className="flex items-center justify-between rounded-xl bg-blue-500/10 px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-3 w-3 rounded-full bg-blue-500" />
+                            <span className="font-medium">Reps</span>
+                          </div>
+                          <span className="font-bold text-blue-500">{activities.reps.toLocaleString()}</span>
+                        </div>
+                      )}
+                      {activities.gym && (
+                        <div className="flex items-center justify-between rounded-xl bg-purple-500/10 px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-3 w-3 rounded-full bg-purple-500" />
+                            <span className="font-medium">Gym</span>
+                          </div>
+                          <span className="font-bold text-purple-500">Completed</span>
+                        </div>
+                      )}
+                      {activities.run.count > 0 && (
+                        <div className="flex items-center justify-between rounded-xl bg-green-500/10 px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-3 w-3 rounded-full bg-green-500" />
+                            <span className="font-medium">Running</span>
+                          </div>
+                          <span className="font-bold text-green-500">{activities.run.miles.toFixed(1)} mi</span>
+                        </div>
+                      )}
+                      {activities.activity > 0 && (
+                        <div className="flex items-center justify-between rounded-xl bg-orange-500/10 px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-3 w-3 rounded-full bg-orange-500" />
+                            <span className="font-medium">Activities</span>
+                          </div>
+                          <span className="font-bold text-orange-500">{activities.activity}</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="py-8 text-center text-muted-foreground">
+                      <p className="text-sm">No activities logged</p>
+                    </div>
                   );
-                }
+                })()}
+              </section>
+            </>
+          )}
 
-                const dateStr = getDateString(day);
-                const activities = calendarData[dateStr];
-                const isToday = dateStr === localDate;
-                const hasActivity =
-                  activities &&
-                  (activities.reps > 0 ||
-                    activities.gym ||
-                    activities.run.count > 0 ||
-                    activities.activity > 0);
+          {/* Week View */}
+          {calendarViewMode === "week" && (
+            <>
+              <section className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-4 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={prevWeek}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                    </svg>
+                  </button>
+                  <h2 className="text-lg font-semibold">{formatWeekRange(selectedDate)}</h2>
+                  <button
+                    type="button"
+                    onClick={nextWeek}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Week Grid */}
+                <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                    <div key={day} className="py-1">{day}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {getWeekDates(selectedDate).map((dateStr) => {
+                    const [, , d] = dateStr.split("-").map(Number);
+                    const activities = calendarData[dateStr];
+                    const isToday = dateStr === localDate;
+                    const isSelected = dateStr === selectedDate;
+                    const hasActivity = activities && (activities.reps > 0 || activities.gym || activities.run.count > 0 || activities.activity > 0);
+
+                    return (
+                      <button
+                        key={dateStr}
+                        type="button"
+                        onClick={() => setSelectedDate(dateStr)}
+                        className={`relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm transition-colors hover:bg-muted ${
+                          isToday
+                            ? "bg-primary text-primary-foreground font-bold"
+                            : isSelected
+                            ? "bg-primary/20 font-semibold"
+                            : hasActivity
+                            ? "bg-muted/50"
+                            : ""
+                        }`}
+                      >
+                        <span>{d}</span>
+                        {hasActivity && (
+                          <div className="absolute bottom-1 flex gap-0.5">
+                            {activities.reps > 0 && <div className="h-1 w-1 rounded-full bg-blue-500" />}
+                            {activities.gym && <div className="h-1 w-1 rounded-full bg-purple-500" />}
+                            {activities.run.count > 0 && <div className="h-1 w-1 rounded-full bg-green-500" />}
+                            {activities.activity > 0 && <div className="h-1 w-1 rounded-full bg-orange-500" />}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Selected Day Details */}
+                <div className="mt-4 border-t border-border pt-4">
+                  <h3 className="mb-3 text-sm font-medium text-muted-foreground">
+                    {formatSelectedDate(selectedDate)}
+                  </h3>
+                  {(() => {
+                    const activities = calendarData[selectedDate] || {
+                      reps: 0,
+                      gym: false,
+                      run: { count: 0, miles: 0 },
+                      activity: 0,
+                    };
+                    const hasActivity = activities.reps > 0 || activities.gym || activities.run.count > 0 || activities.activity > 0;
+
+                    return hasActivity ? (
+                      <div className="grid grid-cols-4 gap-2 text-center">
+                        <div className="rounded-lg bg-blue-500/10 p-2">
+                          <p className="text-lg font-bold text-blue-500">{activities.reps}</p>
+                          <p className="text-xs text-muted-foreground">Reps</p>
+                        </div>
+                        <div className="rounded-lg bg-purple-500/10 p-2">
+                          <p className="text-lg font-bold text-purple-500">{activities.gym ? "Yes" : "No"}</p>
+                          <p className="text-xs text-muted-foreground">Gym</p>
+                        </div>
+                        <div className="rounded-lg bg-green-500/10 p-2">
+                          <p className="text-lg font-bold text-green-500">{activities.run.miles.toFixed(1)}</p>
+                          <p className="text-xs text-muted-foreground">Miles</p>
+                        </div>
+                        <div className="rounded-lg bg-orange-500/10 p-2">
+                          <p className="text-lg font-bold text-orange-500">{activities.activity}</p>
+                          <p className="text-xs text-muted-foreground">Activities</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-center text-sm text-muted-foreground">No activities logged</p>
+                    );
+                  })()}
+                </div>
+
+                <div className="mt-4 flex flex-wrap justify-center gap-3 text-xs">
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-blue-500" />
+                    <span className="text-muted-foreground">Reps</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-purple-500" />
+                    <span className="text-muted-foreground">Gym</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-green-500" />
+                    <span className="text-muted-foreground">Run</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-orange-500" />
+                    <span className="text-muted-foreground">Activity</span>
+                  </div>
+                </div>
+              </section>
+
+              {/* Week Stats */}
+              {(() => {
+                const weekDates = getWeekDates(selectedDate);
+                const weekStats = weekDates.reduce(
+                  (acc, dateStr) => {
+                    const activities = calendarData[dateStr];
+                    if (activities) {
+                      acc.reps += activities.reps;
+                      if (activities.gym) acc.gymDays++;
+                      acc.miles += activities.run.miles;
+                      acc.activities += activities.activity;
+                    }
+                    return acc;
+                  },
+                  { reps: 0, gymDays: 0, miles: 0, activities: 0 }
+                );
 
                 return (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() => handleDayClick(day)}
-                    className={`relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm transition-colors hover:bg-muted ${
-                      isToday
-                        ? "bg-primary text-primary-foreground font-bold"
-                        : hasActivity
-                        ? "bg-muted/50"
-                        : ""
-                    }`}
-                  >
-                    <span>{day}</span>
-                    {hasActivity && (
-                      <div className="absolute bottom-1 flex gap-0.5">
-                        {activities.reps > 0 && (
-                          <div className="h-1 w-1 rounded-full bg-blue-500" />
-                        )}
-                        {activities.gym && (
-                          <div className="h-1 w-1 rounded-full bg-purple-500" />
-                        )}
-                        {activities.run.count > 0 && (
-                          <div className="h-1 w-1 rounded-full bg-green-500" />
-                        )}
-                        {activities.activity > 0 && (
-                          <div className="h-1 w-1 rounded-full bg-orange-500" />
-                        )}
-                      </div>
-                    )}
-                  </button>
+                  <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border border-border bg-card p-4 text-center">
+                      <p className="text-2xl font-bold tabular-nums text-blue-500">{weekStats.reps.toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">Reps</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-card p-4 text-center">
+                      <p className="text-2xl font-bold tabular-nums text-purple-500">{weekStats.gymDays}</p>
+                      <p className="text-xs text-muted-foreground">Gym Days</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-card p-4 text-center">
+                      <p className="text-2xl font-bold tabular-nums text-green-500">{weekStats.miles.toFixed(1)}</p>
+                      <p className="text-xs text-muted-foreground">Miles</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-card p-4 text-center">
+                      <p className="text-2xl font-bold tabular-nums text-orange-500">{weekStats.activities}</p>
+                      <p className="text-xs text-muted-foreground">Activities</p>
+                    </div>
+                  </section>
                 );
-              })}
-            </div>
+              })()}
+            </>
+          )}
 
-            <div className="mt-4 flex flex-wrap justify-center gap-3 text-xs">
-              <div className="flex items-center gap-1">
-                <div className="h-2 w-2 rounded-full bg-blue-500" />
-                <span className="text-muted-foreground">Reps</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="h-2 w-2 rounded-full bg-purple-500" />
-                <span className="text-muted-foreground">Gym</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="h-2 w-2 rounded-full bg-green-500" />
-                <span className="text-muted-foreground">Run</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="h-2 w-2 rounded-full bg-orange-500" />
-                <span className="text-muted-foreground">Activity</span>
-              </div>
-            </div>
-          </section>
+          {/* Month View */}
+          {calendarViewMode === "month" && (
+            <>
+              <section className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-4 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={prevMonth}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                    </svg>
+                  </button>
+                  <h2 className="text-lg font-semibold">{monthName}</h2>
+                  <button
+                    type="button"
+                    onClick={nextMonth}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </button>
+                </div>
 
-          {/* Month Stats */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-border bg-card p-4 text-center">
-              <p className="text-2xl font-bold tabular-nums text-blue-500">
-                {monthStats.totalReps.toLocaleString()}
-              </p>
-              <p className="text-xs text-muted-foreground">Reps</p>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 text-center">
-              <p className="text-2xl font-bold tabular-nums text-purple-500">
-                {monthStats.gymSessions}
-              </p>
-              <p className="text-xs text-muted-foreground">Gym Days</p>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 text-center">
-              <p className="text-2xl font-bold tabular-nums text-green-500">
-                {monthStats.totalMiles.toFixed(1)}
-              </p>
-              <p className="text-xs text-muted-foreground">Miles</p>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 text-center">
-              <p className="text-2xl font-bold tabular-nums text-orange-500">
-                {monthStats.activities}
-              </p>
-              <p className="text-xs text-muted-foreground">Activities</p>
-            </div>
-          </section>
+                <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                    <div key={day} className="py-1">{day}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {calendarDays.map((day, index) => {
+                    if (day === null) {
+                      return <div key={`empty-${index}`} className="aspect-square" />;
+                    }
+
+                    const dateStr = getDateString(day);
+                    const activities = calendarData[dateStr];
+                    const isToday = dateStr === localDate;
+                    const hasActivity = activities && (activities.reps > 0 || activities.gym || activities.run.count > 0 || activities.activity > 0);
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => handleDayClick(day)}
+                        className={`relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm transition-colors hover:bg-muted ${
+                          isToday
+                            ? "bg-primary text-primary-foreground font-bold"
+                            : hasActivity
+                            ? "bg-muted/50"
+                            : ""
+                        }`}
+                      >
+                        <span>{day}</span>
+                        {hasActivity && (
+                          <div className="absolute bottom-1 flex gap-0.5">
+                            {activities.reps > 0 && <div className="h-1 w-1 rounded-full bg-blue-500" />}
+                            {activities.gym && <div className="h-1 w-1 rounded-full bg-purple-500" />}
+                            {activities.run.count > 0 && <div className="h-1 w-1 rounded-full bg-green-500" />}
+                            {activities.activity > 0 && <div className="h-1 w-1 rounded-full bg-orange-500" />}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 flex flex-wrap justify-center gap-3 text-xs">
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-blue-500" />
+                    <span className="text-muted-foreground">Reps</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-purple-500" />
+                    <span className="text-muted-foreground">Gym</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-green-500" />
+                    <span className="text-muted-foreground">Run</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="h-2 w-2 rounded-full bg-orange-500" />
+                    <span className="text-muted-foreground">Activity</span>
+                  </div>
+                </div>
+              </section>
+
+              {/* Month Stats */}
+              <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-border bg-card p-4 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-blue-500">{monthStats.totalReps.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground">Reps</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-purple-500">{monthStats.gymSessions}</p>
+                  <p className="text-xs text-muted-foreground">Gym Days</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-green-500">{monthStats.totalMiles.toFixed(1)}</p>
+                  <p className="text-xs text-muted-foreground">Miles</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-orange-500">{monthStats.activities}</p>
+                  <p className="text-xs text-muted-foreground">Activities</p>
+                </div>
+              </section>
+            </>
+          )}
         </>
       ) : (
         <>

@@ -333,7 +333,7 @@ export function useActivities(filter: FilterPeriod = "week") {
 // Dashboard Stats Hook
 type DashboardStats = {
   reps: { today: number; week: number };
-  gym: { thisMonth: number; lastWorkout: string | null };
+  gym: { today: boolean; thisMonth: number; lastWorkout: string | null };
   runs: { thisWeek: number; totalMiles: number };
   activities: { thisWeek: number };
 };
@@ -350,7 +350,7 @@ export function useDashboardStats() {
         const weekStart = getWeekStartDate(localDate);
         const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
 
-        const [todayReps, weekReps, monthGym, weekRuns, weekActivities] =
+        const [todayReps, weekReps, todayGym, monthGym, weekRuns, weekActivities] =
           await Promise.all([
             supabase
               .from("daily_totals")
@@ -363,6 +363,11 @@ export function useDashboardStats() {
               .eq("user_id", user!.id)
               .gte("log_date", weekStart)
               .lte("log_date", localDate),
+            supabase
+              .from("gym_sessions")
+              .select("id")
+              .eq("user_id", user!.id)
+              .eq("session_date", localDate),
             supabase
               .from("gym_sessions")
               .select("session_date")
@@ -390,6 +395,7 @@ export function useDashboardStats() {
             week: weekReps.data?.reduce((sum, r) => sum + r.reps, 0) || 0,
           },
           gym: {
+            today: (todayGym.data?.length || 0) > 0,
             thisMonth: monthGym.data?.length || 0,
             lastWorkout: monthGym.data?.[0]?.session_date || null,
           },
@@ -426,10 +432,6 @@ function invalidateDashboardStats(userId: string, localDate: string) {
 
 // Invalidate all data for a user (useful after mutations)
 export function invalidateAllData(userId: string, localDate: string) {
-  const [year, month] = localDate.split("-").map(Number);
-  const weekStart = getWeekStartDate(localDate);
-  const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-
   // Invalidate with patterns
   mutate((key) => typeof key === "string" && key.startsWith(`gym-sessions-${userId}`), undefined, { revalidate: true });
   mutate((key) => typeof key === "string" && key.startsWith(`runs-${userId}`), undefined, { revalidate: true });

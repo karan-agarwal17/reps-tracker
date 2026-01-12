@@ -124,7 +124,7 @@ export default function LogDashboard() {
               <p className="text-xs text-muted-foreground">Reps</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold tabular-nums text-purple-500">{stats.gym.thisMonth}</p>
+              <p className="text-2xl font-bold tabular-nums text-purple-500">{stats.gym.today ? "Yes" : "No"}</p>
               <p className="text-xs text-muted-foreground">Gym</p>
             </div>
             <div className="text-center">

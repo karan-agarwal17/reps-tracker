@@ -1,0 +1,107 @@
+"use client";
+
+import { useState, useRef, useCallback, ReactNode } from "react";
+
+type SwipeableItemProps = {
+  children: ReactNode;
+  onDelete: () => void;
+  deleteLabel?: string;
+};
+
+export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: SwipeableItemProps) {
+  const [translateX, setTranslateX] = useState(0);
+  const [isOpen, setIsOpen] = useState(false);
+  const startXRef = useRef(0);
+  const currentXRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const DELETE_THRESHOLD = 80; // Width of delete button
+  const SNAP_THRESHOLD = 40; // How far to drag before it snaps open
+
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    startXRef.current = e.touches[0].clientX;
+    currentXRef.current = translateX;
+    isDraggingRef.current = true;
+  }, [translateX]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isDraggingRef.current) return;
+
+    const currentX = e.touches[0].clientX;
+    const diff = currentX - startXRef.current;
+    let newTranslate = currentXRef.current + diff;
+
+    // Limit the swipe range
+    newTranslate = Math.max(-DELETE_THRESHOLD, Math.min(0, newTranslate));
+
+    setTranslateX(newTranslate);
+  }, []);
+
+  const handleTouchEnd = useCallback(() => {
+    isDraggingRef.current = false;
+
+    // Snap to open or closed position
+    if (translateX < -SNAP_THRESHOLD) {
+      setTranslateX(-DELETE_THRESHOLD);
+      setIsOpen(true);
+    } else {
+      setTranslateX(0);
+      setIsOpen(false);
+    }
+  }, [translateX]);
+
+  const handleClose = useCallback(() => {
+    setTranslateX(0);
+    setIsOpen(false);
+  }, []);
+
+  const handleDelete = useCallback(() => {
+    onDelete();
+    setTranslateX(0);
+    setIsOpen(false);
+  }, [onDelete]);
+
+  // Close when clicking outside
+  const handleClickOutside = useCallback((e: React.MouseEvent) => {
+    if (isOpen && containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      handleClose();
+    }
+  }, [isOpen, handleClose]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative overflow-hidden rounded-xl"
+      onClick={handleClickOutside}
+    >
+      {/* Delete button (revealed on swipe) */}
+      <div
+        className="absolute inset-y-0 right-0 flex items-center"
+        style={{ width: DELETE_THRESHOLD }}
+      >
+        <button
+          type="button"
+          onClick={handleDelete}
+          className="flex h-full w-full items-center justify-center bg-red-500 text-white font-medium text-sm"
+        >
+          {deleteLabel}
+        </button>
+      </div>
+
+      {/* Main content */}
+      <div
+        className="relative bg-card transition-transform duration-200 ease-out"
+        style={{
+          transform: `translateX(${translateX}px)`,
+          transitionDuration: isDraggingRef.current ? '0ms' : '200ms',
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

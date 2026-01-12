@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
 import type { Activity, ActivityType } from "@/lib/supabase/types";
 import { ListPageSkeleton } from "@/components/Skeleton";
+import { SwipeableItem } from "@/components/SwipeableItem";
 
 type FilterPeriod = "week" | "month" | "year";
 type SortBy = "date" | "recently_added";
@@ -510,8 +511,8 @@ export default function ActivitiesPage() {
         ) : (
           <div className="space-y-2">
             {filteredActivities.map((activity) => (
-              <div key={activity.id} className="group relative">
-                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted">
+              <SwipeableItem key={activity.id} onDelete={() => setDeleteId(activity.id)}>
+                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-card-foreground">{activity.activity_type}</span>
@@ -527,16 +528,7 @@ export default function ActivitiesPage() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDeleteId(activity.id)}
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3.5 w-3.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
+              </SwipeableItem>
             ))}
           </div>
         )}

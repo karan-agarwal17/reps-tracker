@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { useGymSessions } from "@/hooks/useData";
 import { ListPageSkeleton } from "@/components/Skeleton";
+import { SwipeableItem } from "@/components/SwipeableItem";
 
 type FilterPeriod = "week" | "month" | "year";
 
@@ -160,8 +161,8 @@ export default function GymPage() {
         ) : (
           <div className="space-y-2">
             {sessions.map((session) => (
-              <div key={session.id} className="group relative">
-                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted">
+              <SwipeableItem key={session.id} onDelete={() => setDeleteId(session.id)}>
+                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-card-foreground">{formatDate(session.session_date)}</span>
@@ -181,16 +182,7 @@ export default function GymPage() {
                     </svg>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDeleteId(session.id)}
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3.5 w-3.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
+              </SwipeableItem>
             ))}
           </div>
         )}

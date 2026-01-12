@@ -15,6 +15,7 @@ type AllTimeStats = {
   activeDays: number;
   currentStreak: number;
   bestStreak: number;
+  startDate: string | null;
 };
 
 export default function DataPage() {
@@ -125,6 +126,7 @@ export default function DataPage() {
         activeDays,
         currentStreak,
         bestStreak,
+        startDate: sortedDates.length > 0 ? sortedDates[0] : null,
       });
     } catch (err) {
       console.error("Failed to fetch stats:", err);
@@ -223,12 +225,23 @@ export default function DataPage() {
         </div>
       </section>
 
-      {/* Year Info */}
-      <section className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-center">
-        <p className="text-sm text-muted-foreground">
-          Tracking since you started using the app
-        </p>
-      </section>
+      {/* Start Date Info */}
+      {stats?.startDate && (
+        <section className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-center">
+          <p className="text-sm text-muted-foreground">
+            Day 1:{" "}
+            {(() => {
+              const [y, m, d] = stats.startDate.split("-").map(Number);
+              const date = new Date(y, m - 1, d);
+              return date.toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+              });
+            })()}
+          </p>
+        </section>
+      )}
     </div>
   );
 }
