@@ -190,11 +190,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // Clear the checked users cache so the next login will properly check onboarding
       checkedUsers.clear();
-      await supabase.auth.signOut();
+      // Clear local state immediately
+      setSession(null);
+      setUser(null);
+      // Use scope: 'global' to ensure all sessions are cleared (helps with production cookie handling)
+      const { error } = await supabase.auth.signOut({ scope: 'global' });
+      if (error) {
+        console.error("Sign out error:", error);
+      }
+      // Force redirect to login page (fallback in case SIGNED_OUT event doesn't fire)
+      router.push("/login");
     } catch (err) {
       console.error("Failed to sign out:", err);
+      // Even if signOut fails, redirect to login
+      router.push("/login");
     }
-  }, []);
+  }, [router]);
 
   return (
     <AuthContext.Provider
