@@ -555,7 +555,7 @@ export default function ActivitiesPage() {
                 value={newActivityDate}
                 onChange={(e) => setNewActivityDate(e.target.value)}
                 max={localDate}
-                className="h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -639,7 +639,8 @@ export default function ActivitiesPage() {
                   onChange={(e) => setNewActivityDuration(e.target.value)}
                   placeholder="60"
                   min="1"
-                  className="h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                  inputMode="numeric"
+                  className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             )}
@@ -678,7 +679,8 @@ export default function ActivitiesPage() {
                   placeholder="0.0"
                   step="0.1"
                   min="0"
-                  className="h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                  inputMode="decimal"
+                  className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             )}

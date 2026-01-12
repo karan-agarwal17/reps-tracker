@@ -1467,7 +1467,8 @@ export default function ProgressPage() {
                     ? "31"
                     : "366"
                 }
-                className="h-12 w-full rounded-xl border border-border bg-background px-4 text-center text-lg font-bold focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                inputMode="numeric"
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-center text-lg font-bold focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
                 autoFocus
               />
             </div>

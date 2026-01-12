@@ -451,7 +451,8 @@ export default function ExerciseDetailPage({ params }: PageProps) {
               onChange={(e) => setGoalInput(e.target.value)}
               placeholder="e.g., 10000"
               min="0"
-              className="h-12 flex-1 rounded-xl border border-border bg-background px-4 tabular-nums text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+              inputMode="numeric"
+              className="h-12 min-w-0 flex-1 appearance-none rounded-xl border border-border bg-background px-4 text-base tabular-nums text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
               aria-label="Goal reps"
             />
             <button
