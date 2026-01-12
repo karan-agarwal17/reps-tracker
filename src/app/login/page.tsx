@@ -237,6 +237,15 @@ export default function LoginPage() {
               "Sign In"
             )}
           </button>
+
+          {!isSignUp && (
+            <Link
+              href="/forgot-password"
+              className="block text-center text-sm text-muted-foreground hover:text-foreground"
+            >
+              Forgot password?
+            </Link>
+          )}
         </form>
 
         <div className="relative">
