@@ -143,6 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if ((event === "SIGNED_IN" || event === "USER_UPDATED") && newSession?.user) {
         checkOnboardingAndRedirect(newSession.user.id, router);
       } else if (event === "SIGNED_OUT") {
+        // Clear the checked users cache so the next login will properly check onboarding
+        checkedUsers.clear();
         router.push("/login");
       }
     });
@@ -186,6 +188,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      // Clear the checked users cache so the next login will properly check onboarding
+      checkedUsers.clear();
       await supabase.auth.signOut();
     } catch (err) {
       console.error("Failed to sign out:", err);
