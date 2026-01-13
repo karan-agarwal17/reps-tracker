@@ -9,7 +9,12 @@
       "Bash(npm run build:*)",
       "Bash(curl:*)",
       "Bash(npm run lint:*)",
-      "Bash(convert:*)"
+      "Bash(convert:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)"
     ]
   }
 }

@@ -64,7 +64,7 @@ export default function ResetPasswordPage() {
       } else {
         setSuccess(true);
         setTimeout(() => {
-          router.push("/log");
+          router.push("/focus");
         }, 2000);
       }
     } catch {

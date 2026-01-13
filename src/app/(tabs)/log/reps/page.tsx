@@ -1,24 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-import type { Exercise } from "@/lib/supabase/types";
+import { useRouter } from "next/navigation";
+import { useRepsPage } from "@/hooks/useData";
 import { ExerciseCardSkeleton } from "@/components/Skeleton";
 
 type FilterPeriod = "today" | "week" | "month" | "year";
 
 export default function RepsPage() {
-  const { user } = useAuth();
-  const localDate = useLocalDate();
+  const router = useRouter();
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [totals, setTotals] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<FilterPeriod>("today");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -28,119 +22,35 @@ export default function RepsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const getDateRange = useCallback(() => {
-    const [year, month] = localDate.split("-").map(Number);
+  const {
+    exercises,
+    totals,
+    isLoading: loading,
+    addExercise: addExerciseMutation,
+    deleteExercise: deleteExerciseMutation,
+  } = useRepsPage(filter, selectedYear);
 
-    switch (filter) {
-      case "today":
-        return { start: localDate, end: localDate };
-      case "week":
-        return { start: getWeekStartDate(localDate), end: localDate };
-      case "month":
-        const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-        return { start: monthStart, end: localDate };
-      case "year":
-        return { start: `${selectedYear}-01-01`, end: `${selectedYear}-12-31` };
-      default:
-        return { start: localDate, end: localDate };
-    }
-  }, [localDate, filter, selectedYear]);
-
-  // Load all data atomically to prevent progressive rendering
-  useEffect(() => {
-    const loadAllData = async () => {
-      if (!user) return;
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const { start, end } = getDateRange();
-
-        // Fetch exercises and totals in parallel
-        const [exercisesRes, totalsRes] = await Promise.all([
-          supabase
-            .from("exercises")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: true }),
-          supabase
-            .from("daily_totals")
-            .select("exercise_id, reps")
-            .eq("user_id", user.id)
-            .gte("log_date", start)
-            .lte("log_date", end),
-        ]);
-
-        if (exercisesRes.error) throw exercisesRes.error;
-        if (totalsRes.error) throw totalsRes.error;
-
-        const uniqueExercises =
-          exercisesRes.data?.filter(
-            (exercise, index, self) =>
-              index === self.findIndex((e) => e.id === exercise.id)
-          ) || [];
-
-        const newTotals: Record<string, number> = {};
-        totalsRes.data?.forEach((row) => {
-          newTotals[row.exercise_id] =
-            (newTotals[row.exercise_id] || 0) + row.reps;
-        });
-
-        // Update all state at once
-        setExercises(uniqueExercises);
-        setTotals(newTotals);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to fetch data");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadAllData();
-  }, [user, filter, selectedYear, getDateRange]);
-
-  const addExercise = async () => {
-    if (!user || !newExerciseName.trim()) return;
+  const handleAddExercise = async () => {
+    if (!newExerciseName.trim()) return;
 
     setAddingExercise(true);
-    try {
-      const { data, error: insertError } = await supabase
-        .from("exercises")
-        .insert({ user_id: user.id, name: newExerciseName.trim() })
-        .select()
-        .single();
-
-      if (insertError) throw insertError;
-
-      setExercises((prev) => [...prev, data]);
+    const { error } = await addExerciseMutation(newExerciseName);
+    if (error) {
+      setError(error.message);
+    } else {
       setNewExerciseName("");
       setShowAddModal(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add exercise");
     }
     setAddingExercise(false);
   };
 
-  const deleteExercise = async (id: string) => {
-    if (!user) return;
-
+  const handleDeleteExercise = async (id: string) => {
     setDeleting(true);
-    try {
-      const { error: deleteError } = await supabase
-        .from("exercises")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user.id);
-
-      if (deleteError) throw deleteError;
-
-      setExercises((prev) => prev.filter((e) => e.id !== id));
+    const { error } = await deleteExerciseMutation(id);
+    if (error) {
+      setError(error.message);
+    } else {
       setDeleteId(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to delete exercise"
-      );
     }
     setDeleting(false);
   };
@@ -181,8 +91,9 @@ export default function RepsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link
-          href="/log"
+        <button
+          type="button"
+          onClick={() => router.back()}
           className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg
@@ -199,7 +110,7 @@ export default function RepsPage() {
               d="M15.75 19.5 8.25 12l7.5-7.5"
             />
           </svg>
-        </Link>
+        </button>
         <div className="flex-1">
           <h2 className="text-xl font-semibold">Rep Counter</h2>
         </div>
@@ -413,7 +324,7 @@ export default function RepsPage() {
               autoFocus
               className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               onKeyDown={(e) => {
-                if (e.key === "Enter" && newExerciseName.trim()) addExercise();
+                if (e.key === "Enter" && newExerciseName.trim()) handleAddExercise();
               }}
             />
             <div className="flex gap-3">
@@ -429,7 +340,7 @@ export default function RepsPage() {
               </button>
               <button
                 type="button"
-                onClick={addExercise}
+                onClick={handleAddExercise}
                 disabled={!newExerciseName.trim() || addingExercise}
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
@@ -458,7 +369,7 @@ export default function RepsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => deleteExercise(deleteId)}
+                onClick={() => handleDeleteExercise(deleteId)}
                 disabled={deleting}
                 className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50"
               >

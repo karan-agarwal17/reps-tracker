@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Reps Tracker',
     short_name: 'Reps',
     description: 'Track daily reps and yearly fitness goals',
-    start_url: '/log',
+    start_url: '/focus',
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: '#000000',

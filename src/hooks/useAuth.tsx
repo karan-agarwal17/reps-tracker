@@ -47,7 +47,7 @@ async function checkOnboardingAndRedirect(
       // PGRST116 = no rows returned, which we handle below
       console.error("Failed to check profile:", profileError);
       checkedUsers.delete(userId);
-      router.push("/log"); // Default to log on error
+      router.push("/focus"); // Default to focus on error
       return;
     }
 
@@ -62,8 +62,8 @@ async function checkOnboardingAndRedirect(
       if (insertError) {
         console.error("Failed to create user profile:", insertError);
         // If we can't create profile, this might be an existing user from before
-        // the onboarding feature - let them through to /log
-        router.push("/log");
+        // the onboarding feature - let them through to /focus
+        router.push("/focus");
         return;
       }
 
@@ -74,7 +74,7 @@ async function checkOnboardingAndRedirect(
 
     if (profile.onboarding_completed) {
       // Onboarding already completed
-      router.push("/log");
+      router.push("/focus");
     } else {
       // Onboarding not completed - redirect to onboarding
       router.push("/onboarding");
@@ -82,7 +82,7 @@ async function checkOnboardingAndRedirect(
   } catch (err) {
     console.error("Failed to check onboarding status:", err);
     checkedUsers.delete(userId);
-    router.push("/log"); // Default to log on error
+    router.push("/focus"); // Default to focus on error
   }
 }
 

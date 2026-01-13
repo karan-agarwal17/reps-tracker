@@ -2,15 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef, use } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import {
-  useLocalDate,
-  getDaysLeftInYear,
-  getWeekStartDate,
-} from "@/hooks/useLocalDate";
-import type { Exercise, Goal } from "@/lib/supabase/types";
+import { useRouter } from "next/navigation";
+import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
+import { useExerciseDetail } from "@/hooks/useData";
 import { Skeleton } from "@/components/Skeleton";
 
 type PageProps = {
@@ -19,116 +13,60 @@ type PageProps = {
 
 export default function ExerciseDetailPage({ params }: PageProps) {
   const { id: exerciseId } = use(params);
-  const searchParams = useSearchParams();
-  const fromGoals = searchParams.get("from") === "goals";
-  const backUrl = fromGoals ? "/progress" : "/log/reps";
-  const { user } = useAuth();
+  const router = useRouter();
   const localDate = useLocalDate();
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [exercise, setExercise] = useState<Exercise | null>(null);
-  const [todayReps, setTodayReps] = useState(0);
-  const [weekReps, setWeekReps] = useState(0);
-  const [yearReps, setYearReps] = useState(0);
-  const [goal, setGoal] = useState<Goal | null>(null);
   const [goalInput, setGoalInput] = useState("");
-  const [loading, setLoading] = useState(true);
   const [savingGoal, setSavingGoal] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Local state for instant UI updates
+  const [localTodayReps, setLocalTodayReps] = useState<number | null>(null);
+  const [localWeekReps, setLocalWeekReps] = useState<number | null>(null);
+  const [localYearReps, setLocalYearReps] = useState<number | null>(null);
 
   const pendingSaveRef = useRef<number | null>(null);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Load all data atomically to prevent progressive rendering
+  const {
+    data,
+    isLoading,
+    error: fetchError,
+    updateReps,
+    saveGoal: saveGoalMutation,
+  } = useExerciseDetail(exerciseId, selectedYear);
+
+  // Sync local state with SWR data when it changes
   useEffect(() => {
-    const loadAllData = async () => {
-      if (!user) return;
+    if (data) {
+      setLocalTodayReps(data.todayReps);
+      setLocalWeekReps(data.weekReps);
+      setLocalYearReps(data.yearReps);
+      setGoalInput(data.goal?.goal_reps?.toString() || "");
+    }
+  }, [data]);
 
-      setLoading(true);
-      setError(null);
-
-      try {
-        // Fetch exercise first
-        const { data: exerciseData, error: exerciseError } = await supabase
-          .from("exercises")
-          .select("*")
-          .eq("id", exerciseId)
-          .eq("user_id", user.id)
-          .single();
-
-        if (exerciseError) throw exerciseError;
-
-        // Fetch all other data in parallel
-        const weekStart = getWeekStartDate(localDate);
-        const yearStart = `${selectedYear}-01-01`;
-        const yearEnd = `${selectedYear}-12-31`;
-
-        const [todayData, weekData, yearData, goalData] = await Promise.all([
-          supabase
-            .from("daily_totals")
-            .select("reps")
-            .eq("user_id", user.id)
-            .eq("exercise_id", exerciseId)
-            .eq("log_date", localDate)
-            .single(),
-          selectedYear === currentYear
-            ? supabase
-                .from("daily_totals")
-                .select("reps")
-                .eq("user_id", user.id)
-                .eq("exercise_id", exerciseId)
-                .gte("log_date", weekStart)
-                .lte("log_date", localDate)
-            : Promise.resolve({ data: [], error: null }),
-          supabase
-            .from("daily_totals")
-            .select("reps")
-            .eq("user_id", user.id)
-            .eq("exercise_id", exerciseId)
-            .gte("log_date", yearStart)
-            .lte("log_date", yearEnd),
-          supabase
-            .from("goals")
-            .select("*")
-            .eq("user_id", user.id)
-            .eq("exercise_id", exerciseId)
-            .eq("year", selectedYear)
-            .single(),
-        ]);
-
-        // Update all state at once
-        setExercise(exerciseData);
-        setTodayReps(todayData.data?.reps || 0);
-        setWeekReps(
-          selectedYear === currentYear
-            ? weekData.data?.reduce((sum: number, row: { reps: number }) => sum + row.reps, 0) || 0
-            : 0
-        );
-        setYearReps(yearData.data?.reduce((sum: number, row: { reps: number }) => sum + row.reps, 0) || 0);
-        setGoal(goalData.data || null);
-        setGoalInput(goalData.data?.goal_reps?.toString() || "");
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load data");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadAllData();
-  }, [user, exerciseId, localDate, selectedYear, currentYear]);
+  // Use local state if set, otherwise fall back to SWR data
+  const todayReps = localTodayReps ?? data?.todayReps ?? 0;
+  const weekReps = localWeekReps ?? data?.weekReps ?? 0;
+  const yearReps = localYearReps ?? data?.yearReps ?? 0;
+  const exercise = data?.exercise ?? null;
+  const goal = data?.goal ?? null;
 
   const updateTodayReps = useCallback(
     (newReps: number) => {
-      if (!user || newReps < 0) return;
+      if (newReps < 0) return;
 
       const oldTodayReps = todayReps;
       const diff = newReps - oldTodayReps;
-      setTodayReps(newReps);
 
+      // Instant local UI update
+      setLocalTodayReps(newReps);
       if (selectedYear === currentYear) {
-        setWeekReps((prev) => Math.max(0, prev + diff));
-        setYearReps((prev) => Math.max(0, prev + diff));
+        setLocalWeekReps((prev) => Math.max(0, (prev ?? 0) + diff));
+        setLocalYearReps((prev) => Math.max(0, (prev ?? 0) + diff));
       }
 
       pendingSaveRef.current = newReps;
@@ -137,38 +75,24 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         clearTimeout(saveTimeoutRef.current);
       }
 
+      // Debounced save to server
       saveTimeoutRef.current = setTimeout(async () => {
         const valueToSave = pendingSaveRef.current;
         if (valueToSave === null) return;
 
-        try {
-          const { error: upsertError } = await supabase
-            .from("daily_totals")
-            .upsert(
-              {
-                user_id: user.id,
-                exercise_id: exerciseId,
-                log_date: localDate,
-                reps: valueToSave,
-              },
-              { onConflict: "user_id,exercise_id,log_date" }
-            );
-
-          if (upsertError) {
-            console.error("Failed to save:", upsertError);
-            setTodayReps(oldTodayReps);
-            if (selectedYear === currentYear) {
-              setWeekReps((prev) => Math.max(0, prev - diff));
-              setYearReps((prev) => Math.max(0, prev - diff));
-            }
+        const { error } = await updateReps(valueToSave);
+        if (error) {
+          // Revert on error
+          setLocalTodayReps(oldTodayReps);
+          if (selectedYear === currentYear) {
+            setLocalWeekReps((prev) => Math.max(0, (prev ?? 0) - diff));
+            setLocalYearReps((prev) => Math.max(0, (prev ?? 0) - diff));
           }
-        } catch (err) {
-          console.error("Failed to save:", err);
         }
         pendingSaveRef.current = null;
       }, 300);
     },
-    [user, exerciseId, localDate, todayReps, selectedYear, currentYear]
+    [todayReps, selectedYear, currentYear, updateReps]
   );
 
   useEffect(() => {
@@ -179,33 +103,15 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     };
   }, []);
 
-  const saveGoal = async () => {
-    if (!user) return;
-
+  const handleSaveGoal = async () => {
     const goalReps = parseInt(goalInput, 10);
     if (isNaN(goalReps) || goalReps < 0) return;
 
     setSavingGoal(true);
-
-    try {
-      const { data: savedGoal, error: upsertError } = await supabase.from("goals").upsert(
-        {
-          user_id: user.id,
-          exercise_id: exerciseId,
-          year: selectedYear,
-          goal_reps: goalReps,
-        },
-        { onConflict: "user_id,exercise_id,year" }
-      ).select().single();
-
-      if (upsertError) throw upsertError;
-
-      // Update state directly instead of refetching
-      setGoal(savedGoal);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save goal");
+    const { error } = await saveGoalMutation(goalReps);
+    if (error) {
+      setError(error.message);
     }
-
     setSavingGoal(false);
   };
 
@@ -232,7 +138,10 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     ? Math.min(100, Math.round((yearReps / goal.goal_reps) * 100))
     : 0;
 
-  if (loading) {
+  // Check if we're in "from goals" mode via URL
+  const isFromGoals = typeof window !== "undefined" && window.location.search.includes("from=goals");
+
+  if (isLoading && !data) {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-3">
@@ -250,31 +159,38 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     );
   }
 
-  if (error || !exercise) {
+  if ((fetchError || error) && !exercise) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-12">
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error || "Exercise not found"}
+          {fetchError?.message || error || "Exercise not found"}
         </div>
-        <Link href={backUrl} className="text-sm text-primary hover:underline">
-          {fromGoals ? "Back to goals" : "Back to exercises"}
-        </Link>
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="text-sm text-primary hover:underline"
+        >
+          Go back
+        </button>
       </div>
     );
   }
 
+  if (!exercise) return null;
+
   return (
     <div className="space-y-6">
       <header className="flex items-center gap-3">
-        <Link
-          href={backUrl}
+        <button
+          type="button"
+          onClick={() => router.back()}
           className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label={fromGoals ? "Back to goals" : "Back to exercises"}
+          aria-label="Go back"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
           </svg>
-        </Link>
+        </button>
         <h1 className="flex-1 text-xl font-semibold">{exercise.name}</h1>
       </header>
 
@@ -304,7 +220,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         </button>
       </div>
 
-      {!fromGoals && goal && selectedYear === currentYear && (
+      {!isFromGoals && goal && selectedYear === currentYear && (
         <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between text-sm">
             <div>
@@ -395,14 +311,14 @@ export default function ExerciseDetailPage({ params }: PageProps) {
       <section className="rounded-2xl border border-border bg-card p-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{selectedYear} Goal</h2>
-          {!fromGoals && goal && (
+          {!isFromGoals && goal && (
             <Link href={`/log/reps/${exerciseId}?from=goals`} className="text-sm text-primary hover:underline">
               Edit Goal
             </Link>
           )}
         </div>
 
-        {fromGoals && (
+        {isFromGoals && (
           <div className="mb-4 flex gap-2">
             <input
               type="number"
@@ -416,7 +332,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
             />
             <button
               type="button"
-              onClick={saveGoal}
+              onClick={handleSaveGoal}
               disabled={savingGoal || !goalInput || goalInput === goal?.goal_reps?.toString()}
               className="flex h-12 items-center justify-center rounded-xl bg-primary px-6 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -456,17 +372,17 @@ export default function ExerciseDetailPage({ params }: PageProps) {
 
         {!goal && (
           <p className="text-center text-sm text-muted-foreground">
-            {fromGoals ? `Set a goal to track your progress toward ${selectedYear} targets.` : "No goal set for this exercise."}
+            {isFromGoals ? `Set a goal to track your progress toward ${selectedYear} targets.` : "No goal set for this exercise."}
           </p>
         )}
-        {!goal && !fromGoals && (
+        {!goal && !isFromGoals && (
           <Link href={`/log/reps/${exerciseId}?from=goals`} className="mt-3 block text-center text-sm text-primary hover:underline">
             Set a goal
           </Link>
         )}
       </section>
 
-      {fromGoals && goal && selectedYear === currentYear && (
+      {isFromGoals && goal && selectedYear === currentYear && (
         <section className="rounded-xl border border-border bg-muted/50 p-4">
           <p className="text-xs text-muted-foreground">
             <strong>Daily goal calculation:</strong> The remaining reps ({remainingReps.toLocaleString()}) divided by days left in the year ({getDaysLeftInYear(localDate)}, including today). Updates automatically at local midnight.

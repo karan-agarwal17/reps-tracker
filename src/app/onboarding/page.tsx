@@ -165,7 +165,7 @@ export default function OnboardingPage() {
         { onConflict: "user_id" }
       );
 
-      router.push("/log");
+      router.push("/focus");
     } catch (err) {
       console.error("Skip onboarding error:", err);
       setError("Something went wrong. Please try again.");
@@ -352,7 +352,7 @@ export default function OnboardingPage() {
 
           <button
             type="button"
-            onClick={() => router.push("/log")}
+            onClick={() => router.push("/focus")}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-6 font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
           >
             Start Tracking

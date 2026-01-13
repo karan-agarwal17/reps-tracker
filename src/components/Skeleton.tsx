@@ -116,3 +116,40 @@ export function DataPageSkeleton() {
     </div>
   );
 }
+
+export function FocusSkeleton() {
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-5 w-28" />
+      </div>
+      {/* Progress summary */}
+      <div className="rounded-xl border border-border bg-card p-4">
+        <Skeleton className="mb-2 h-4 w-32" />
+        <Skeleton className="mb-3 h-8 w-40" />
+        <Skeleton className="h-2 w-full rounded-full" />
+      </div>
+      {/* Goal items */}
+      <div className="space-y-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
+          >
+            <Skeleton className="h-6 w-6 rounded-full" />
+            <div className="flex-1">
+              <div className="mb-2 flex items-center justify-between">
+                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+              <Skeleton className="h-1.5 w-full rounded-full" />
+            </div>
+            <Skeleton className="h-5 w-5" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

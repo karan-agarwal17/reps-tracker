@@ -8,8 +8,10 @@ import {
   getWeekStartDate,
   getDaysLeftInYear,
 } from "@/hooks/useLocalDate";
+import { useProgressCalendar, useProgressGoals } from "@/hooks/useData";
 import type { Exercise, Goal, FitnessGoal } from "@/lib/supabase/types";
 import { ProgressSkeleton } from "@/components/Skeleton";
+import { DayPicker, formatScheduledDays } from "@/components/DayPicker";
 
 type TabView = "calendar" | "goals";
 type GoalsView = "list" | "gym" | "run" | "rep" | "rep-detail";
@@ -37,6 +39,18 @@ type SelectedDayData = {
   date: string;
   formattedDate: string;
   activities: DayActivities;
+};
+
+type AllTimeStats = {
+  totalReps: number;
+  totalGymSessions: number;
+  totalMiles: number;
+  totalActivities: number;
+  totalRuns: number;
+  activeDays: number;
+  currentStreak: number;
+  bestStreak: number;
+  startDate: string | null;
 };
 
 export default function ProgressPage() {
@@ -82,6 +96,11 @@ export default function ProgressPage() {
   const [editingGoalValue, setEditingGoalValue] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
 
+  // Scheduled days state (for day picker UI)
+  const [editingScheduledDays, setEditingScheduledDays] = useState<number[]>([]);
+  const [editingAnnualTarget, setEditingAnnualTarget] = useState<string>("");
+  const [goalSaveError, setGoalSaveError] = useState<string | null>(null);
+
   // Rep goal modal state
   const [showRepGoalModal, setShowRepGoalModal] = useState(false);
   const [editingExercise, setEditingExercise] = useState<ExerciseProgress | null>(null);
@@ -91,6 +110,51 @@ export default function ProgressPage() {
   // Rep goal detail view state
   const [selectedRepExercise, setSelectedRepExercise] = useState<ExerciseProgress | null>(null);
   const [editingRepPeriod, setEditingRepPeriod] = useState<"weekly" | "monthly" | "yearly">("yearly");
+
+  // All-time stats
+  const [allTimeStats, setAllTimeStats] = useState<AllTimeStats | null>(null);
+
+  // SWR hooks for instant loading
+  const {
+    calendarData: swrCalendarData,
+    monthStats: swrMonthStats,
+    isLoading: calendarLoading,
+  } = useProgressCalendar(currentMonth.year, currentMonth.month);
+
+  const {
+    data: goalsData,
+    isLoading: goalsLoading,
+  } = useProgressGoals();
+
+  // Sync SWR data to local state for compatibility
+  useEffect(() => {
+    if (swrCalendarData && Object.keys(swrCalendarData).length > 0) {
+      setCalendarData(swrCalendarData);
+      setMonthStats(swrMonthStats);
+    }
+  }, [swrCalendarData, swrMonthStats]);
+
+  useEffect(() => {
+    if (goalsData) {
+      setExercises(goalsData.exercises);
+      setFitnessGoals(goalsData.fitnessGoals);
+      setWeeklyGymDays(goalsData.weeklyGymDays);
+      setMonthlyGymDays(goalsData.monthlyGymDays);
+      setYearlyGymDays(goalsData.yearlyGymDays);
+      setWeeklyRunDays(goalsData.weeklyRunDays);
+      setMonthlyRunDays(goalsData.monthlyRunDays);
+      setYearlyRunDays(goalsData.yearlyRunDays);
+    }
+  }, [goalsData]);
+
+  // Reset scheduled days and annual target when entering gym or run view
+  useEffect(() => {
+    if (goalsView === "gym" || goalsView === "run") {
+      const goal = fitnessGoals.find((g) => g.goal_type === goalsView);
+      setEditingScheduledDays(goal?.scheduled_days || []);
+      setEditingAnnualTarget(goal?.annual_target ? String(goal.annual_target) : "");
+    }
+  }, [goalsView, fitnessGoals]);
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -414,6 +478,114 @@ export default function ProgressPage() {
     }
   }, [user, currentYear, localDate]);
 
+  const fetchAllTimeStats = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      // Fetch all data in parallel
+      const [repsRes, gymRes, runsRes, activitiesRes] = await Promise.all([
+        supabase
+          .from("daily_totals")
+          .select("log_date, reps")
+          .eq("user_id", user.id),
+        supabase
+          .from("gym_sessions")
+          .select("session_date")
+          .eq("user_id", user.id),
+        supabase
+          .from("runs")
+          .select("run_date, distance_miles")
+          .eq("user_id", user.id),
+        supabase
+          .from("activities")
+          .select("activity_date")
+          .eq("user_id", user.id),
+      ]);
+
+      // Calculate totals
+      const totalReps = repsRes.data?.reduce((sum, r) => sum + r.reps, 0) || 0;
+      const totalGymSessions = gymRes.data?.length || 0;
+      const totalMiles = runsRes.data?.reduce((sum, r) => sum + Number(r.distance_miles), 0) || 0;
+      const totalActivities = activitiesRes.data?.length || 0;
+      const totalRuns = runsRes.data?.length || 0;
+
+      // Calculate active days (days with any activity)
+      const activeDaysSet = new Set<string>();
+      repsRes.data?.forEach((r) => { if (r.reps > 0) activeDaysSet.add(r.log_date); });
+      gymRes.data?.forEach((r) => activeDaysSet.add(r.session_date));
+      runsRes.data?.forEach((r) => activeDaysSet.add(r.run_date));
+      activitiesRes.data?.forEach((r) => activeDaysSet.add(r.activity_date));
+      const activeDays = activeDaysSet.size;
+
+      // Calculate streaks
+      const sortedDates = Array.from(activeDaysSet).sort();
+      let currentStreak = 0;
+      let bestStreak = 0;
+      let tempStreak = 0;
+
+      // Check if today is in the active days
+      const today = localDate;
+      const yesterday = (() => {
+        const [y, m, d] = today.split("-").map(Number);
+        const date = new Date(y, m - 1, d);
+        date.setDate(date.getDate() - 1);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      })();
+
+      // Calculate best streak
+      for (let i = 0; i < sortedDates.length; i++) {
+        if (i === 0) {
+          tempStreak = 1;
+        } else {
+          const prevDate = new Date(sortedDates[i - 1]);
+          const currDate = new Date(sortedDates[i]);
+          const diffDays = Math.floor((currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
+
+          if (diffDays === 1) {
+            tempStreak++;
+          } else {
+            tempStreak = 1;
+          }
+        }
+        bestStreak = Math.max(bestStreak, tempStreak);
+      }
+
+      // Calculate current streak (must include today or yesterday)
+      if (activeDaysSet.has(today) || activeDaysSet.has(yesterday)) {
+        currentStreak = 1;
+        let checkDate = activeDaysSet.has(today) ? today : yesterday;
+
+        while (true) {
+          const [y, m, d] = checkDate.split("-").map(Number);
+          const date = new Date(y, m - 1, d);
+          date.setDate(date.getDate() - 1);
+          const prevDateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+          if (activeDaysSet.has(prevDateStr)) {
+            currentStreak++;
+            checkDate = prevDateStr;
+          } else {
+            break;
+          }
+        }
+      }
+
+      setAllTimeStats({
+        totalReps,
+        totalGymSessions,
+        totalMiles,
+        totalActivities,
+        totalRuns,
+        activeDays,
+        currentStreak,
+        bestStreak,
+        startDate: sortedDates.length > 0 ? sortedDates[0] : null,
+      });
+    } catch (err) {
+      console.error("Failed to fetch all-time stats:", err);
+    }
+  }, [user, localDate]);
+
   const saveGoal = async () => {
     if (!user || !editingGoalValue) return;
 
@@ -469,6 +641,29 @@ export default function ProgressPage() {
       console.error("Failed to save goal:", err);
     }
     setSavingGoal(false);
+  };
+
+  const deleteFitnessGoal = async (type: "gym" | "run") => {
+    if (!user) return;
+
+    const goal = fitnessGoals.find((g) => g.goal_type === type && g.year === currentYear);
+    if (!goal) return;
+
+    try {
+      const { error } = await supabase
+        .from("fitness_goals")
+        .delete()
+        .eq("id", goal.id)
+        .eq("user_id", user.id);
+
+      if (error) throw error;
+
+      setFitnessGoals((prev) =>
+        prev.filter((g) => !(g.goal_type === type && g.year === currentYear))
+      );
+    } catch (err) {
+      console.error("Failed to delete goal:", err);
+    }
   };
 
   const openRepGoalModal = (exercise: ExerciseProgress, period: "weekly" | "monthly" | "yearly" = "yearly") => {
@@ -551,6 +746,37 @@ export default function ProgressPage() {
       console.error("Failed to save rep goal:", err);
     }
     setSavingRepGoal(false);
+  };
+
+  const deleteRepGoal = async (exerciseId: string) => {
+    if (!user) return;
+
+    try {
+      const { error } = await supabase
+        .from("goals")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("exercise_id", exerciseId)
+        .eq("year", currentYear);
+
+      if (error) throw error;
+
+      // Update local state
+      setExercises((prev) =>
+        prev.map((e) =>
+          e.id === exerciseId ? { ...e, goal: null, dailyGoal: 0, weeklyTarget: 0 } : e
+        )
+      );
+
+      // Also update selected exercise if viewing detail
+      if (selectedRepExercise?.id === exerciseId) {
+        setSelectedRepExercise((prev) =>
+          prev ? { ...prev, goal: null, dailyGoal: 0, weeklyTarget: 0 } : null
+        );
+      }
+    } catch (err) {
+      console.error("Failed to delete rep goal:", err);
+    }
   };
 
   const openGoalModal = (
@@ -636,14 +862,10 @@ export default function ProgressPage() {
     );
   };
 
+  // Only fetch allTimeStats manually - calendar and goals use SWR hooks
   useEffect(() => {
-    const init = async () => {
-      setLoading(true);
-      await Promise.all([fetchData(), fetchCalendarData(), fetchGoalsData()]);
-      setLoading(false);
-    };
-    init();
-  }, [fetchData, fetchCalendarData, fetchGoalsData]);
+    fetchAllTimeStats();
+  }, [fetchAllTimeStats]);
 
   const calendarDays = useMemo(() => {
     const firstDay = new Date(currentMonth.year, currentMonth.month - 1, 1);
@@ -815,7 +1037,11 @@ export default function ProgressPage() {
     });
   };
 
-  if (loading) {
+  // Show skeleton only on first load when no cached data exists
+  const isInitialLoading = (calendarLoading && Object.keys(calendarData).length === 0) ||
+    (goalsLoading && exercises.length === 0);
+
+  if (isInitialLoading) {
     return <ProgressSkeleton />;
   }
 
@@ -1255,6 +1481,103 @@ export default function ProgressPage() {
               </section>
             </>
           )}
+
+          {/* All-Time Statistics */}
+          {allTimeStats && (
+            <section className="space-y-4">
+              <h3 className="text-lg font-semibold">All Time</h3>
+
+              {/* Streaks */}
+              <div className="rounded-xl border border-border bg-gradient-to-br from-primary/10 to-primary/5 p-4">
+                <p className="mb-3 text-xs font-medium text-muted-foreground">Streaks</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg bg-card p-3 text-center shadow-sm">
+                    <p className="text-2xl font-bold tabular-nums text-primary">{allTimeStats.currentStreak}</p>
+                    <p className="text-xs text-muted-foreground">Current</p>
+                  </div>
+                  <div className="rounded-lg bg-card p-3 text-center shadow-sm">
+                    <p className="text-2xl font-bold tabular-nums text-green-600 dark:text-green-400">{allTimeStats.bestStreak}</p>
+                    <p className="text-xs text-muted-foreground">Best</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Totals */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-4 w-4 text-blue-500">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                  </div>
+                  <p className="text-xl font-bold tabular-nums">{allTimeStats.totalReps.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground">Total Reps</p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-4 w-4 text-purple-500">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3" />
+                    </svg>
+                  </div>
+                  <p className="text-xl font-bold tabular-nums">{allTimeStats.totalGymSessions}</p>
+                  <p className="text-xs text-muted-foreground">Gym Sessions</p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-green-500/10">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-4 w-4 text-green-500">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.59 14.37a6 6 0 0 1-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 0 0 6.16-12.12A14.98 14.98 0 0 0 9.631 8.41m5.96 5.96a14.926 14.926 0 0 1-5.841 2.58m-.119-8.54a6 6 0 0 0-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 0 0-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 0 1-2.448-2.448 14.9 14.9 0 0 1 .06-.312m-2.24 2.39a4.493 4.493 0 0 0-1.757 4.306 4.493 4.493 0 0 0 4.306-1.758M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
+                    </svg>
+                  </div>
+                  <p className="text-xl font-bold tabular-nums">{allTimeStats.totalMiles.toFixed(1)}</p>
+                  <p className="text-xs text-muted-foreground">Miles Run</p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-4 w-4 text-orange-500">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+                    </svg>
+                  </div>
+                  <p className="text-xl font-bold tabular-nums">{allTimeStats.totalActivities}</p>
+                  <p className="text-xs text-muted-foreground">Activities</p>
+                </div>
+              </div>
+
+              {/* Summary */}
+              <div className="rounded-xl border border-border bg-card p-3">
+                <div className="grid grid-cols-2 gap-3 text-center">
+                  <div>
+                    <p className="text-xl font-bold tabular-nums">{allTimeStats.activeDays}</p>
+                    <p className="text-xs text-muted-foreground">Active Days</p>
+                  </div>
+                  <div>
+                    <p className="text-xl font-bold tabular-nums">{allTimeStats.totalRuns}</p>
+                    <p className="text-xs text-muted-foreground">Total Runs</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Start Date */}
+              {allTimeStats.startDate && (
+                <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Day 1:{" "}
+                    {(() => {
+                      const [y, m, d] = allTimeStats.startDate.split("-").map(Number);
+                      const date = new Date(y, m - 1, d);
+                      return date.toLocaleDateString("en-US", {
+                        month: "long",
+                        day: "numeric",
+                        year: "numeric",
+                      });
+                    })()}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
         </>
       ) : (
         <>
@@ -1291,14 +1614,20 @@ export default function ProgressPage() {
                         </svg>
                       </div>
                       <div>
-                        <p className="font-medium">Gym Goals</p>
+                        <p className="font-medium">Gym Goal</p>
                         {(() => {
                           const goal = getActiveGoal("gym");
-                          if (goal) {
-                            const current = getCurrentValue("gym", goal.period);
+                          if (goal?.annual_target) {
                             return (
                               <p className="text-sm text-muted-foreground">
-                                {current} / {goal.target_days} {goal.period}
+                                {yearlyGymDays} / {goal.annual_target} days
+                              </p>
+                            );
+                          }
+                          if (goal?.scheduled_days && goal.scheduled_days.length > 0) {
+                            return (
+                              <p className="text-sm text-muted-foreground">
+                                {formatScheduledDays(goal.scheduled_days)}
                               </p>
                             );
                           }
@@ -1350,14 +1679,20 @@ export default function ProgressPage() {
                         </svg>
                       </div>
                       <div>
-                        <p className="font-medium">Run Goals</p>
+                        <p className="font-medium">Run Goal</p>
                         {(() => {
                           const goal = getActiveGoal("run");
-                          if (goal) {
-                            const current = getCurrentValue("run", goal.period);
+                          if (goal?.annual_target) {
                             return (
                               <p className="text-sm text-muted-foreground">
-                                {current} / {goal.target_days} {goal.period}
+                                {yearlyRunDays} / {goal.annual_target} days
+                              </p>
+                            );
+                          }
+                          if (goal?.scheduled_days && goal.scheduled_days.length > 0) {
+                            return (
+                              <p className="text-sm text-muted-foreground">
+                                {formatScheduledDays(goal.scheduled_days)}
                               </p>
                             );
                           }
@@ -1454,7 +1789,7 @@ export default function ProgressPage() {
             </>
           ) : goalsView === "gym" || goalsView === "run" ? (
             <>
-              {/* Gym/Run Goals Detail View */}
+              {/* Gym/Run Schedule Detail View */}
               <div className="mb-4 flex items-center gap-3">
                 <button
                   type="button"
@@ -1477,7 +1812,7 @@ export default function ProgressPage() {
                   </svg>
                 </button>
                 <h2 className="text-lg font-semibold">
-                  {goalsView === "gym" ? "Gym Goals" : "Run Goals"}
+                  {goalsView === "gym" ? "Gym Schedule" : "Run Schedule"}
                 </h2>
               </div>
 
@@ -1485,182 +1820,178 @@ export default function ProgressPage() {
                 const type = goalsView as "gym" | "run";
                 const isGym = type === "gym";
                 const activeGoal = getActiveGoal(type);
-                const projections = activeGoal
-                  ? calculateProjections(
-                      activeGoal.target_days,
-                      activeGoal.period
-                    )
-                  : null;
+                const currentSchedule = activeGoal?.scheduled_days || [];
+                const currentAnnualTarget = activeGoal?.annual_target || null;
+                const yearlyDays = type === "gym" ? yearlyGymDays : yearlyRunDays;
+                const annualTargetNum = editingAnnualTarget ? parseInt(editingAnnualTarget) : 0;
+                const annualProgress = annualTargetNum > 0 ? Math.min(100, Math.round((yearlyDays / annualTargetNum) * 100)) : 0;
+
+                const hasScheduleChanges = JSON.stringify([...editingScheduledDays].sort()) !== JSON.stringify([...currentSchedule].sort());
+                const hasTargetChanges = (editingAnnualTarget ? parseInt(editingAnnualTarget) : null) !== currentAnnualTarget;
+                const hasUnsavedChanges = hasScheduleChanges || hasTargetChanges;
 
                 return (
                   <section className="space-y-4">
-                    {/* Current Progress */}
+                    {/* Annual Goal */}
                     <div className="rounded-xl border border-border bg-card p-4">
                       <h3 className="mb-3 text-sm font-medium text-muted-foreground">
-                        Current Progress
+                        Annual Goal
                       </h3>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="number"
+                          value={editingAnnualTarget}
+                          onChange={(e) => setEditingAnnualTarget(e.target.value)}
+                          placeholder="150"
+                          className="h-12 w-20 rounded-xl border border-border bg-background px-2 text-center text-lg font-semibold tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                          min="1"
+                          max="365"
+                        />
+                        <span className="text-sm text-muted-foreground">
+                          {isGym ? "gym" : "run"} days in {currentYear}
+                        </span>
+                      </div>
+                      {annualTargetNum > 0 && (
+                        <>
+                          <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                annualProgress >= 100 ? "bg-green-500" : isGym ? "bg-purple-500" : "bg-green-500"
+                              }`}
+                              style={{ width: `${annualProgress}%` }}
+                            />
+                          </div>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            <span className={`font-semibold ${isGym ? "text-purple-500" : "text-green-500"}`}>
+                              {yearlyDays}
+                            </span>
+                            {" / "}{annualTargetNum} days ({annualProgress}%)
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Weekly Schedule (for Focus page) */}
+                    <div className="rounded-xl border border-border bg-card p-4">
+                      <h3 className="mb-1 text-sm font-medium text-muted-foreground">
+                        Weekly Schedule
+                      </h3>
+                      <p className="mb-3 text-xs text-muted-foreground">
+                        Days to show on Focus page. You can still log any day.
+                      </p>
+                      <DayPicker
+                        selectedDays={editingScheduledDays}
+                        onChange={setEditingScheduledDays}
+                        disabled={savingGoal}
+                      />
+                      <p className="mt-3 text-center text-sm text-muted-foreground">
+                        {editingScheduledDays.length === 0
+                          ? "No days scheduled (log any day)"
+                          : editingScheduledDays.length === 7
+                          ? "Every day"
+                          : `${editingScheduledDays.length} day${editingScheduledDays.length !== 1 ? "s" : ""} per week`}
+                      </p>
+                    </div>
+
+                    {/* Quick Stats */}
+                    <div className="rounded-xl border border-border bg-card p-4">
                       <div className="grid grid-cols-3 gap-3 text-center">
                         <div>
-                          <p
-                            className={`text-xl font-bold tabular-nums ${
-                              isGym ? "text-purple-500" : "text-green-500"
-                            }`}
-                          >
+                          <p className={`text-xl font-bold tabular-nums ${isGym ? "text-purple-500" : "text-green-500"}`}>
                             {type === "gym" ? weeklyGymDays : weeklyRunDays}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            This Week
-                          </p>
+                          <p className="text-xs text-muted-foreground">This Week</p>
                         </div>
                         <div>
-                          <p
-                            className={`text-xl font-bold tabular-nums ${
-                              isGym ? "text-purple-500" : "text-green-500"
-                            }`}
-                          >
+                          <p className={`text-xl font-bold tabular-nums ${isGym ? "text-purple-500" : "text-green-500"}`}>
                             {type === "gym" ? monthlyGymDays : monthlyRunDays}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            This Month
-                          </p>
+                          <p className="text-xs text-muted-foreground">This Month</p>
                         </div>
                         <div>
-                          <p
-                            className={`text-xl font-bold tabular-nums ${
-                              isGym ? "text-purple-500" : "text-green-500"
-                            }`}
-                          >
-                            {type === "gym" ? yearlyGymDays : yearlyRunDays}
+                          <p className={`text-xl font-bold tabular-nums ${isGym ? "text-purple-500" : "text-green-500"}`}>
+                            {yearlyDays}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            This Year
-                          </p>
+                          <p className="text-xs text-muted-foreground">This Year</p>
                         </div>
                       </div>
                     </div>
 
-                    {/* Goal Selection */}
-                    <div className="rounded-xl border border-border bg-card p-4">
-                      <h3 className="mb-3 text-sm font-medium text-muted-foreground">
-                        Set Your Goal
-                      </h3>
-                      <p className="mb-4 text-xs text-muted-foreground">
-                        Choose a period and target. Other periods will be
-                        calculated automatically.
-                      </p>
-                      <div className="space-y-2">
-                        {(["weekly", "monthly", "yearly"] as const).map(
-                          (period) => {
-                            const isActive = activeGoal?.period === period;
-                            const current = getCurrentValue(type, period);
-                            const target = isActive
-                              ? activeGoal.target_days
-                              : projections?.[period] || null;
-                            const percentage = target
-                              ? Math.min(
-                                  Math.round((current / target) * 100),
-                                  100
-                                )
-                              : 0;
+                    {/* Save Button - always visible, disabled when no changes */}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!user || !hasUnsavedChanges) return;
+                        setSavingGoal(true);
+                        try {
+                          const annualTarget = editingAnnualTarget ? parseInt(editingAnnualTarget) : null;
 
-                            return (
-                              <button
-                                key={period}
-                                type="button"
-                                onClick={() => openGoalModal(type, period)}
-                                className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors hover:bg-muted ${
-                                  isActive
-                                    ? isGym
-                                      ? "border-purple-500 bg-purple-500/5"
-                                      : "border-green-500 bg-green-500/5"
-                                    : "border-border bg-card"
-                                }`}
-                              >
-                                <div className="flex-1">
-                                  <div className="flex items-center gap-2">
-                                    <p className="text-sm font-medium capitalize">
-                                      {period}
-                                    </p>
-                                    {isActive && (
-                                      <span
-                                        className={`rounded-full px-2 py-0.5 text-xs font-medium text-white ${
-                                          isGym
-                                            ? "bg-purple-500"
-                                            : "bg-green-500"
-                                        }`}
-                                      >
-                                        Active
-                                      </span>
-                                    )}
-                                  </div>
-                                  {target ? (
-                                    <>
-                                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                                        <div
-                                          className={`h-full rounded-full transition-all duration-300 ${
-                                            percentage >= 100
-                                              ? "bg-green-500"
-                                              : isGym
-                                              ? "bg-purple-500"
-                                              : "bg-green-500"
-                                          }`}
-                                          style={{ width: `${percentage}%` }}
-                                        />
-                                      </div>
-                                      <p className="mt-1 text-xs text-muted-foreground">
-                                        {current} / {target} days ({percentage}
-                                        %)
-                                        {!isActive && " projected"}
-                                      </p>
-                                    </>
-                                  ) : (
-                                    <p className="mt-1 text-xs text-muted-foreground">
-                                      Tap to set goal
-                                    </p>
-                                  )}
-                                </div>
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  strokeWidth={2}
-                                  stroke="currentColor"
-                                  className="h-4 w-4 text-muted-foreground"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                                  />
-                                </svg>
-                              </button>
+                          if (activeGoal) {
+                            // Update existing goal
+                            const { data, error } = await supabase
+                              .from("fitness_goals")
+                              .update({
+                                scheduled_days: editingScheduledDays.length > 0 ? editingScheduledDays : null,
+                                annual_target: annualTarget,
+                                target_days: editingScheduledDays.length || 0,
+                              })
+                              .eq("id", activeGoal.id)
+                              .eq("user_id", user.id)
+                              .select()
+                              .single();
+
+                            if (error) throw error;
+
+                            setFitnessGoals((prev) =>
+                              prev.map((g) => (g.id === activeGoal.id ? data : g))
                             );
-                          }
-                        )}
-                      </div>
-                    </div>
+                          } else {
+                            // Create new goal
+                            const { data, error } = await supabase
+                              .from("fitness_goals")
+                              .insert({
+                                user_id: user.id,
+                                goal_type: type,
+                                period: "weekly",
+                                target_days: editingScheduledDays.length || 0,
+                                scheduled_days: editingScheduledDays.length > 0 ? editingScheduledDays : null,
+                                annual_target: annualTarget,
+                                year: currentYear,
+                              })
+                              .select()
+                              .single();
 
-                    {/* Calculation Info */}
+                            if (error) throw error;
+
+                            setFitnessGoals((prev) => [...prev, data]);
+                          }
+                          setGoalsView("list");
+                        } catch (err) {
+                          console.error("Failed to save:", err);
+                        }
+                        setSavingGoal(false);
+                      }}
+                      disabled={savingGoal || !hasUnsavedChanges}
+                      className={`w-full rounded-xl p-3 text-sm font-medium text-white transition-colors disabled:opacity-50 ${
+                        isGym ? "bg-purple-500 hover:bg-purple-600" : "bg-green-500 hover:bg-green-600"
+                      }`}
+                    >
+                      {savingGoal ? "Saving..." : hasUnsavedChanges ? "Save" : "No Changes"}
+                    </button>
+
+                    {/* Clear Goal - subtle text button */}
                     {activeGoal && (
-                      <div className="rounded-xl border border-border bg-muted/50 p-4">
-                        <p className="text-xs text-muted-foreground">
-                          <strong>Auto-calculation:</strong> Based on your{" "}
-                          {activeGoal.period} goal of {activeGoal.target_days}{" "}
-                          days,
-                          {activeGoal.period === "weekly" &&
-                            ` you'll hit ~${
-                              projections?.monthly
-                            } days/month and ~${
-                              projections?.yearly
-                            } days this year (${getRemainingWeeksInYear()} weeks left).`}
-                          {activeGoal.period === "monthly" &&
-                            ` that's ~${projections?.weekly} days/week and ~${
-                              projections?.yearly
-                            } days this year (${getRemainingMonthsInYear()} months left).`}
-                          {activeGoal.period === "yearly" &&
-                            ` that's ~${projections?.weekly} days/week and ~${projections?.monthly} days/month.`}
-                        </p>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteFitnessGoal(type);
+                          setEditingScheduledDays([]);
+                          setEditingAnnualTarget("");
+                        }}
+                        className="mx-auto block text-sm text-muted-foreground underline-offset-2 hover:text-red-500 hover:underline"
+                      >
+                        Clear Goal
+                      </button>
                     )}
                   </section>
                 );
@@ -1967,6 +2298,17 @@ export default function ProgressPage() {
                           and ~{monthlyProjected.toLocaleString()} reps/month.
                         </p>
                       </div>
+                    )}
+
+                    {/* Delete Goal Button */}
+                    {selectedRepExercise.goal && (
+                      <button
+                        type="button"
+                        onClick={() => deleteRepGoal(selectedRepExercise.id)}
+                        className="w-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-400 dark:hover:bg-red-900"
+                      >
+                        Remove Goal
+                      </button>
                     )}
                   </section>
                 );

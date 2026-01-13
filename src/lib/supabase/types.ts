@@ -215,6 +215,8 @@ export interface Database {
           period: "weekly" | "monthly" | "yearly";
           target_days: number;
           year: number;
+          scheduled_days: number[] | null;
+          annual_target: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -225,6 +227,8 @@ export interface Database {
           period: "weekly" | "monthly" | "yearly";
           target_days: number;
           year: number;
+          scheduled_days?: number[] | null;
+          annual_target?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -235,6 +239,8 @@ export interface Database {
           period?: "weekly" | "monthly" | "yearly";
           target_days?: number;
           year?: number;
+          scheduled_days?: number[] | null;
+          annual_target?: number | null;
           created_at?: string;
           updated_at?: string;
         };
