@@ -18,8 +18,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [goalInput, setGoalInput] = useState("");
-  const [savingGoal, setSavingGoal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Local state for instant UI updates
@@ -35,7 +33,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     isLoading,
     error: fetchError,
     updateReps,
-    saveGoal: saveGoalMutation,
   } = useExerciseDetail(exerciseId, selectedYear);
 
   // Sync local state with SWR data when it changes
@@ -44,7 +41,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
       setLocalTodayReps(data.todayReps);
       setLocalWeekReps(data.weekReps);
       setLocalYearReps(data.yearReps);
-      setGoalInput(data.goal?.goal_reps?.toString() || "");
     }
   }, [data]);
 
@@ -103,18 +99,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     };
   }, []);
 
-  const handleSaveGoal = async () => {
-    const goalReps = parseInt(goalInput, 10);
-    if (isNaN(goalReps) || goalReps < 0) return;
-
-    setSavingGoal(true);
-    const { error } = await saveGoalMutation(goalReps);
-    if (error) {
-      setError(error.message);
-    }
-    setSavingGoal(false);
-  };
-
   const calculateDailyGoal = (): number => {
     if (!goal) return 0;
 
@@ -137,9 +121,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
   const progressPercentage = goal
     ? Math.min(100, Math.round((yearReps / goal.goal_reps) * 100))
     : 0;
-
-  // Check if we're in "from goals" mode via URL
-  const isFromGoals = typeof window !== "undefined" && window.location.search.includes("from=goals");
 
   if (isLoading && !data) {
     return (
@@ -220,7 +201,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         </button>
       </div>
 
-      {!isFromGoals && goal && selectedYear === currentYear && (
+      {goal && selectedYear === currentYear && (
         <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between text-sm">
             <div>
@@ -311,35 +292,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
       <section className="rounded-2xl border border-border bg-card p-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{selectedYear} Goal</h2>
-          {!isFromGoals && goal && (
-            <Link href={`/log/reps/${exerciseId}?from=goals`} className="text-sm text-primary hover:underline">
-              Edit Goal
-            </Link>
-          )}
         </div>
-
-        {isFromGoals && (
-          <div className="mb-4 flex gap-2">
-            <input
-              type="number"
-              value={goalInput}
-              onChange={(e) => setGoalInput(e.target.value)}
-              placeholder="e.g., 10000"
-              min="0"
-              inputMode="numeric"
-              className="h-12 min-w-0 flex-1 appearance-none rounded-xl border border-border bg-background px-4 text-base tabular-nums text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-              aria-label="Goal reps"
-            />
-            <button
-              type="button"
-              onClick={handleSaveGoal}
-              disabled={savingGoal || !goalInput || goalInput === goal?.goal_reps?.toString()}
-              className="flex h-12 items-center justify-center rounded-xl bg-primary px-6 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {savingGoal ? "..." : goal ? "Update" : "Set"}
-            </button>
-          </div>
-        )}
 
         {goal && (
           <div className="space-y-3">
@@ -372,23 +325,17 @@ export default function ExerciseDetailPage({ params }: PageProps) {
 
         {!goal && (
           <p className="text-center text-sm text-muted-foreground">
-            {isFromGoals ? `Set a goal to track your progress toward ${selectedYear} targets.` : "No goal set for this exercise."}
+            No goal set for this exercise.
           </p>
         )}
-        {!goal && !isFromGoals && (
-          <Link href={`/log/reps/${exerciseId}?from=goals`} className="mt-3 block text-center text-sm text-primary hover:underline">
-            Set a goal
-          </Link>
-        )}
-      </section>
 
-      {isFromGoals && goal && selectedYear === currentYear && (
-        <section className="rounded-xl border border-border bg-muted/50 p-4">
-          <p className="text-xs text-muted-foreground">
-            <strong>Daily goal calculation:</strong> The remaining reps ({remainingReps.toLocaleString()}) divided by days left in the year ({getDaysLeftInYear(localDate)}, including today). Updates automatically at local midnight.
-          </p>
-        </section>
-      )}
+        <Link
+          href={`/progress?exercise=${exerciseId}`}
+          className="mt-4 block w-full rounded-xl border border-border py-3 text-center font-medium transition-colors hover:bg-muted"
+        >
+          {goal ? "Edit Goal" : "Set Goal"}
+        </Link>
+      </section>
     </div>
   );
 }

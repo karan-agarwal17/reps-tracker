@@ -1,9 +1,38 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { useDashboardStats } from "@/hooks/useData";
+
+type Period = "day" | "week" | "month";
+
+// Helper to format date string
+function formatDateString(dateStr: string) {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+// Helper to get previous day
+function getPreviousDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+// Helper to get next day
+function getNextDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 const categories = [
   {
@@ -64,32 +93,58 @@ const categories = [
   },
 ];
 
+const periodLabels: Record<Period, string> = {
+  day: "Today",
+  week: "This Week",
+  month: "This Month",
+};
+
 export default function LogDashboard() {
   const localDate = useLocalDate();
-  const { stats, isLoading: loading } = useDashboardStats();
+  const [period, setPeriod] = useState<Period>("day");
+  const [selectedDate, setSelectedDate] = useState(localDate);
+  const { stats, isLoading: loading } = useDashboardStats(period, period === "day" ? selectedDate : undefined);
 
-  const formattedDate = useMemo(() => {
-    const [year, month, day] = localDate.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    return date.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    });
+  // Check if selected date is today
+  const isToday = selectedDate === localDate;
+
+  // Navigate to previous day
+  const goToPreviousDay = useCallback(() => {
+    setSelectedDate(getPreviousDay(selectedDate));
+  }, [selectedDate]);
+
+  // Navigate to next day (only if not in the future)
+  const goToNextDay = useCallback(() => {
+    const nextDay = getNextDay(selectedDate);
+    if (nextDay <= localDate) {
+      setSelectedDate(nextDay);
+    }
+  }, [selectedDate, localDate]);
+
+  // Reset to today when switching periods
+  const handlePeriodChange = useCallback((newPeriod: Period) => {
+    setPeriod(newPeriod);
+    setSelectedDate(localDate);
   }, [localDate]);
+
+  // Check if can go forward
+  const canGoForward = getNextDay(selectedDate) <= localDate;
 
   const getStatText = (categoryId: string): string => {
     if (!stats) return "";
+    const periodLabel = period === "day"
+      ? (isToday ? "today" : "this day")
+      : period === "week" ? "this week" : "this month";
 
     switch (categoryId) {
       case "reps":
-        return `${stats.reps.today} today · ${stats.reps.week} this week`;
+        return `${stats.reps} reps ${periodLabel}`;
       case "gym":
-        return `${stats.gym.thisMonth} sessions this month`;
+        return `${stats.gym} session${stats.gym !== 1 ? "s" : ""} ${periodLabel}`;
       case "runs":
-        return `${stats.runs.totalMiles.toFixed(1)} mi this week`;
+        return `${stats.runs.totalMiles.toFixed(1)} mi ${periodLabel}`;
       case "activities":
-        return `${stats.activities.thisWeek} this week`;
+        return `${stats.activities} ${periodLabel}`;
       default:
         return "";
     }
@@ -97,12 +152,72 @@ export default function LogDashboard() {
 
   return (
     <div className="space-y-5">
-      {/* Date Header */}
-      <div className="text-center">
-        <p className="text-lg font-medium text-foreground">{formattedDate}</p>
+      {/* Date Header with Navigation */}
+      <div className="flex items-center justify-center gap-3">
+        {period === "day" && (
+          <button
+            type="button"
+            onClick={goToPreviousDay}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-label="Previous day"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+        )}
+        <div className="text-center">
+          <p className="text-lg font-medium text-foreground">
+            {period === "day" ? formatDateString(selectedDate) : formatDateString(localDate)}
+          </p>
+          {period === "day" && !isToday && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(localDate)}
+              className="text-xs text-primary hover:underline"
+            >
+              Jump to today
+            </button>
+          )}
+        </div>
+        {period === "day" && (
+          <button
+            type="button"
+            onClick={goToNextDay}
+            disabled={!canGoForward}
+            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+              canGoForward
+                ? "text-muted-foreground hover:bg-muted hover:text-foreground"
+                : "text-muted-foreground/30 cursor-not-allowed"
+            }`}
+            aria-label="Next day"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        )}
       </div>
 
-      {/* Today's Overview - NOW AT TOP */}
+      {/* Period Selector */}
+      <div className="flex gap-1 rounded-xl bg-muted p-1">
+        {(Object.keys(periodLabels) as Period[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => handlePeriodChange(key)}
+            className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              period === key
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {periodLabels[key]}
+          </button>
+        ))}
+      </div>
+
+      {/* Overview Stats */}
       {loading ? (
         <section className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-4 h-5 w-32 animate-pulse rounded bg-muted" />
@@ -117,14 +232,18 @@ export default function LogDashboard() {
         </section>
       ) : stats ? (
         <section className="rounded-2xl border border-border bg-card p-5">
-          <h3 className="mb-4 text-sm font-medium text-muted-foreground">Today&apos;s Overview</h3>
+          <h3 className="mb-4 text-sm font-medium text-muted-foreground">
+            {period === "day"
+              ? (isToday ? "Today's" : formatDateString(selectedDate).split(",")[0] + "'s")
+              : periodLabels[period]} Overview
+          </h3>
           <div className="grid grid-cols-4 gap-3">
             <div className="text-center">
-              <p className="text-2xl font-bold tabular-nums text-blue-500">{stats.reps.today}</p>
+              <p className="text-2xl font-bold tabular-nums text-blue-500">{stats.reps}</p>
               <p className="text-xs text-muted-foreground">Reps</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold tabular-nums text-purple-500">{stats.gym.today ? "Yes" : "No"}</p>
+              <p className="text-2xl font-bold tabular-nums text-purple-500">{stats.gym}</p>
               <p className="text-xs text-muted-foreground">Gym</p>
             </div>
             <div className="text-center">
@@ -132,7 +251,7 @@ export default function LogDashboard() {
               <p className="text-xs text-muted-foreground">Miles</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold tabular-nums text-orange-500">{stats.activities.thisWeek}</p>
+              <p className="text-2xl font-bold tabular-nums text-orange-500">{stats.activities}</p>
               <p className="text-xs text-muted-foreground">Activities</p>
             </div>
           </div>

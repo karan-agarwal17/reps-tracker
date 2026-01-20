@@ -20,6 +20,14 @@ export default function GymPage() {
   const [newSessionNotes, setNewSessionNotes] = useState("");
   const [addingSession, setAddingSession] = useState(false);
 
+  // Edit modal state
+  const [editingSession, setEditingSession] = useState<{
+    id: string;
+    date: string;
+    notes: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -27,6 +35,7 @@ export default function GymPage() {
     sessions,
     isLoading: loading,
     addSession: addSessionMutation,
+    updateSession: updateSessionMutation,
     deleteSession: deleteSessionMutation,
   } = useGymSessions(filter);
 
@@ -56,6 +65,20 @@ export default function GymPage() {
       setDeleteId(null);
     }
     setDeleting(false);
+  };
+
+  const handleUpdateSession = async () => {
+    if (!editingSession) return;
+
+    setSaving(true);
+    const { error } = await updateSessionMutation(editingSession.id, editingSession.date, editingSession.notes);
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setEditingSession(null);
+    }
+    setSaving(false);
   };
 
   const filterLabels: Record<FilterPeriod, string> = {
@@ -164,7 +187,9 @@ export default function GymPage() {
           <div className="space-y-2">
             {sessions.map((session) => (
               <SwipeableItem key={session.id} onDelete={() => setDeleteId(session.id)}>
-                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4">
+                <div
+                  onClick={() => setEditingSession({ id: session.id, date: session.session_date, notes: session.notes || "" })}
+                  className="flex cursor-pointer items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted/50">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-card-foreground">{formatDate(session.session_date)}</span>
@@ -233,6 +258,52 @@ export default function GymPage() {
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
                 {addingSession ? "Saving..." : "Log Session"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Modal */}
+      {editingSession && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="mb-4 text-lg font-semibold">Edit Session</h3>
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
+              <input
+                type="date"
+                value={editingSession.date}
+                onChange={(e) => setEditingSession({ ...editingSession, date: e.target.value })}
+                max={localDate}
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
+              <textarea
+                value={editingSession.notes}
+                onChange={(e) => setEditingSession({ ...editingSession, notes: e.target.value })}
+                placeholder="What did you work on?"
+                rows={3}
+                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingSession(null)}
+                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateSession}
+                disabled={!editingSession.date || saving}
+                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>

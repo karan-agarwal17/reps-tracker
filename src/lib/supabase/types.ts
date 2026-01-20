@@ -217,6 +217,7 @@ export interface Database {
           year: number;
           scheduled_days: number[] | null;
           annual_target: number | null;
+          days_per_week: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -229,6 +230,7 @@ export interface Database {
           year: number;
           scheduled_days?: number[] | null;
           annual_target?: number | null;
+          days_per_week?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -241,8 +243,78 @@ export interface Database {
           year?: number;
           scheduled_days?: number[] | null;
           annual_target?: number | null;
+          days_per_week?: number | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      weekly_reschedules: {
+        Row: {
+          id: string;
+          user_id: string;
+          goal_type: "gym" | "run";
+          week_start: string;
+          original_day: number;
+          new_day: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          goal_type: "gym" | "run";
+          week_start: string;
+          original_day: number;
+          new_day: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          goal_type?: "gym" | "run";
+          week_start?: string;
+          original_day?: number;
+          new_day?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      offline_sync_queue: {
+        Row: {
+          id: string;
+          user_id: string;
+          operation_type: "INSERT" | "UPDATE" | "DELETE" | "UPSERT";
+          table_name: string;
+          record_id: string | null;
+          payload: Record<string, unknown>;
+          created_at: string;
+          synced_at: string | null;
+          sync_error: string | null;
+          retry_count: number;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          operation_type: "INSERT" | "UPDATE" | "DELETE" | "UPSERT";
+          table_name: string;
+          record_id?: string | null;
+          payload: Record<string, unknown>;
+          created_at?: string;
+          synced_at?: string | null;
+          sync_error?: string | null;
+          retry_count?: number;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          operation_type?: "INSERT" | "UPDATE" | "DELETE" | "UPSERT";
+          table_name?: string;
+          record_id?: string | null;
+          payload?: Record<string, unknown>;
+          created_at?: string;
+          synced_at?: string | null;
+          sync_error?: string | null;
+          retry_count?: number;
         };
         Relationships: [];
       };
@@ -295,3 +367,5 @@ export type Activity = Database["public"]["Tables"]["activities"]["Row"];
 export type ActivityType = Database["public"]["Tables"]["activity_types"]["Row"];
 export type FitnessGoal = Database["public"]["Tables"]["fitness_goals"]["Row"];
 export type UserProfile = Database["public"]["Tables"]["user_profiles"]["Row"];
+export type WeeklyReschedule = Database["public"]["Tables"]["weekly_reschedules"]["Row"];
+export type OfflineSyncQueue = Database["public"]["Tables"]["offline_sync_queue"]["Row"];

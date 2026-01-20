@@ -1,6 +1,7 @@
 import TabBar from "@/components/TabBar";
 import ConditionalHeader from "@/components/ConditionalHeader";
 import AuthGuard from "@/components/AuthGuard";
+import { OfflineProvider } from "@/components/OfflineProvider";
 
 export default function TabsLayout({
   children,
@@ -9,13 +10,15 @@ export default function TabsLayout({
 }) {
   return (
     <AuthGuard>
-      <div className="flex min-h-screen flex-col">
-        <ConditionalHeader />
-        <main className="flex-1 pb-20">
-          <div className="mx-auto max-w-lg px-4 py-6">{children}</div>
-        </main>
-        <TabBar />
-      </div>
+      <OfflineProvider>
+        <div className="flex min-h-screen flex-col">
+          <ConditionalHeader />
+          <main className="flex-1 pb-20">
+            <div className="mx-auto max-w-lg px-4 py-6">{children}</div>
+          </main>
+          <TabBar />
+        </div>
+      </OfflineProvider>
     </AuthGuard>
   );
 }

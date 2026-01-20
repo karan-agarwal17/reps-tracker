@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
 import type { GymSession, Run, Activity } from "@/lib/supabase/types";
+import { isOnline, queueOfflineOperation } from "@/lib/offline/offlineSync";
 
 // SWR fetcher that handles errors
 const fetcher = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -73,16 +74,50 @@ export function useGymSessions(filter: FilterPeriod = "month") {
   const addSession = async (date: string, notes: string | null) => {
     if (!user) return { error: new Error("Not authenticated") };
 
+    const sessionData = {
+      user_id: user.id,
+      session_date: date,
+      notes: notes?.trim() || null,
+    };
+
+    // Handle offline mode
+    if (!isOnline()) {
+      const tempId = crypto.randomUUID();
+      const optimisticSession: GymSession = {
+        id: tempId,
+        ...sessionData,
+        notes: sessionData.notes,
+        created_at: new Date().toISOString(),
+      };
+
+      // Queue for later sync
+      queueOfflineOperation({
+        operation_type: "UPSERT",
+        table_name: "gym_sessions",
+        record_id: null,
+        payload: sessionData,
+        conflict_columns: "user_id,session_date",
+      });
+
+      // Optimistically update cache
+      mutateSessions((current) => {
+        if (!current) return [optimisticSession];
+        const filtered = current.filter((s) => s.session_date !== date);
+        return [optimisticSession, ...filtered].sort(
+          (a, b) =>
+            new Date(b.session_date).getTime() - new Date(a.session_date).getTime()
+        );
+      }, false);
+
+      invalidateDashboardStats(user.id, localDate);
+      mutate(`focus-data-${user.id}-${localDate}`);
+
+      return { data: optimisticSession, error: null, queued: true };
+    }
+
     const { data: newSession, error } = await supabase
       .from("gym_sessions")
-      .upsert(
-        {
-          user_id: user.id,
-          session_date: date,
-          notes: notes?.trim() || null,
-        },
-        { onConflict: "user_id,session_date" }
-      )
+      .upsert(sessionData, { onConflict: "user_id,session_date" })
       .select()
       .single();
 
@@ -103,6 +138,40 @@ export function useGymSessions(filter: FilterPeriod = "month") {
     mutate(`focus-data-${user.id}-${localDate}`);
 
     return { data: newSession, error: null };
+  };
+
+  const updateSession = async (id: string, date: string, notes: string | null) => {
+    if (!user) return { error: new Error("Not authenticated") };
+
+    const { data: updatedSession, error } = await supabase
+      .from("gym_sessions")
+      .update({
+        session_date: date,
+        notes: notes?.trim() || null,
+      })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select()
+      .single();
+
+    if (error) return { error };
+
+    // Optimistically update cache
+    mutateSessions((current) => {
+      if (!current) return [updatedSession];
+      return current
+        .map((s) => (s.id === id ? updatedSession : s))
+        .sort(
+          (a, b) =>
+            new Date(b.session_date).getTime() - new Date(a.session_date).getTime()
+        );
+    }, false);
+
+    // Invalidate dashboard and focus stats
+    invalidateDashboardStats(user.id, localDate);
+    mutate(`focus-data-${user.id}-${localDate}`);
+
+    return { data: updatedSession, error: null };
   };
 
   const deleteSession = async (id: string) => {
@@ -131,6 +200,7 @@ export function useGymSessions(filter: FilterPeriod = "month") {
     isLoading,
     error,
     addSession,
+    updateSession,
     deleteSession,
     refresh: mutateSessions,
   };
@@ -171,15 +241,49 @@ export function useRuns(filter: FilterPeriod = "week") {
   ) => {
     if (!user) return { error: new Error("Not authenticated") };
 
+    const runData = {
+      user_id: user.id,
+      run_date: date,
+      run_type: runType,
+      distance_miles: distanceMiles,
+      notes: notes?.trim() || null,
+    };
+
+    // Handle offline mode
+    if (!isOnline()) {
+      const tempId = crypto.randomUUID();
+      const optimisticRun: Run = {
+        id: tempId,
+        ...runData,
+        notes: runData.notes,
+        created_at: new Date().toISOString(),
+      };
+
+      // Queue for later sync
+      queueOfflineOperation({
+        operation_type: "INSERT",
+        table_name: "runs",
+        record_id: null,
+        payload: runData,
+      });
+
+      // Optimistically update cache
+      mutateRuns((current) => {
+        if (!current) return [optimisticRun];
+        return [optimisticRun, ...current].sort(
+          (a, b) => new Date(b.run_date).getTime() - new Date(a.run_date).getTime()
+        );
+      }, false);
+
+      invalidateDashboardStats(user.id, localDate);
+      mutate(`focus-data-${user.id}-${localDate}`);
+
+      return { data: optimisticRun, error: null, queued: true };
+    }
+
     const { data: newRun, error } = await supabase
       .from("runs")
-      .insert({
-        user_id: user.id,
-        run_date: date,
-        run_type: runType,
-        distance_miles: distanceMiles,
-        notes: notes?.trim() || null,
-      })
+      .insert(runData)
       .select()
       .single();
 
@@ -198,6 +302,47 @@ export function useRuns(filter: FilterPeriod = "week") {
     mutate(`focus-data-${user.id}-${localDate}`);
 
     return { data: newRun, error: null };
+  };
+
+  const updateRun = async (
+    id: string,
+    date: string,
+    runType: "indoor" | "outdoor",
+    distanceMiles: number,
+    notes: string | null
+  ) => {
+    if (!user) return { error: new Error("Not authenticated") };
+
+    const { data: updatedRun, error } = await supabase
+      .from("runs")
+      .update({
+        run_date: date,
+        run_type: runType,
+        distance_miles: distanceMiles,
+        notes: notes?.trim() || null,
+      })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select()
+      .single();
+
+    if (error) return { error };
+
+    // Optimistically update cache
+    mutateRuns((current) => {
+      if (!current) return [updatedRun];
+      return current
+        .map((r) => (r.id === id ? updatedRun : r))
+        .sort(
+          (a, b) => new Date(b.run_date).getTime() - new Date(a.run_date).getTime()
+        );
+    }, false);
+
+    // Invalidate dashboard and focus stats
+    invalidateDashboardStats(user.id, localDate);
+    mutate(`focus-data-${user.id}-${localDate}`);
+
+    return { data: updatedRun, error: null };
   };
 
   const deleteRun = async (id: string) => {
@@ -226,6 +371,7 @@ export function useRuns(filter: FilterPeriod = "week") {
     isLoading,
     error,
     addRun,
+    updateRun,
     deleteRun,
     refresh: mutateRuns,
   };
@@ -304,6 +450,57 @@ export function useActivities(filter: FilterPeriod = "week") {
     return { data: newActivity, error: null };
   };
 
+  const updateActivity = async (
+    id: string,
+    activity: {
+      date: string;
+      type: string;
+      subtype?: string | null;
+      matchType?: string | null;
+      durationMinutes?: number | null;
+      holes?: number | null;
+      distanceMiles?: number | null;
+      notes?: string | null;
+    }
+  ) => {
+    if (!user) return { error: new Error("Not authenticated") };
+
+    const { data: updatedActivity, error } = await supabase
+      .from("activities")
+      .update({
+        activity_date: activity.date,
+        activity_type: activity.type,
+        subtype: activity.subtype || null,
+        match_type: activity.matchType || null,
+        duration_minutes: activity.durationMinutes || null,
+        holes: activity.holes || null,
+        distance_miles: activity.distanceMiles || null,
+        notes: activity.notes?.trim() || null,
+      })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select()
+      .single();
+
+    if (error) return { error };
+
+    // Optimistically update cache
+    mutateActivities((current) => {
+      if (!current) return [updatedActivity];
+      return current
+        .map((a) => (a.id === id ? updatedActivity : a))
+        .sort(
+          (a, b) =>
+            new Date(b.activity_date).getTime() - new Date(a.activity_date).getTime()
+        );
+    }, false);
+
+    // Invalidate dashboard stats
+    invalidateDashboardStats(user.id, localDate);
+
+    return { data: updatedActivity, error: null };
+  };
+
   const deleteActivity = async (id: string) => {
     if (!user) return { error: new Error("Not authenticated") };
 
@@ -329,91 +526,88 @@ export function useActivities(filter: FilterPeriod = "week") {
     isLoading,
     error,
     addActivity,
+    updateActivity,
     deleteActivity,
     refresh: mutateActivities,
   };
 }
 
 // Dashboard Stats Hook
+type DashboardPeriod = "day" | "week" | "month";
+
 type DashboardStats = {
-  reps: { today: number; week: number };
-  gym: { today: boolean; thisMonth: number; lastWorkout: string | null };
-  runs: { thisWeek: number; totalMiles: number };
-  activities: { thisWeek: number };
+  reps: number;
+  gym: number;
+  runs: { count: number; totalMiles: number };
+  activities: number;
 };
 
-export function useDashboardStats() {
+export function useDashboardStats(period: DashboardPeriod = "day", selectedDate?: string) {
   const { user } = useAuth();
   const localDate = useLocalDate();
+  const targetDate = selectedDate || localDate;
 
   const { data, error, isLoading } = useSWR(
-    user ? dataKeys.dashboardStats(user.id, localDate) : null,
+    user ? `${dataKeys.dashboardStats(user.id, targetDate)}-${period}` : null,
     () =>
       fetcher(async () => {
-        const [year, month] = localDate.split("-").map(Number);
-        const weekStart = getWeekStartDate(localDate);
+        const [year, month] = targetDate.split("-").map(Number);
+        const weekStart = getWeekStartDate(targetDate);
         const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
 
-        const [todayReps, weekReps, todayGym, monthGym, weekRuns, weekActivities] =
-          await Promise.all([
-            supabase
-              .from("daily_totals")
-              .select("reps")
-              .eq("user_id", user!.id)
-              .eq("log_date", localDate),
-            supabase
-              .from("daily_totals")
-              .select("reps")
-              .eq("user_id", user!.id)
-              .gte("log_date", weekStart)
-              .lte("log_date", localDate),
-            supabase
-              .from("gym_sessions")
-              .select("id")
-              .eq("user_id", user!.id)
-              .eq("session_date", localDate),
-            supabase
-              .from("gym_sessions")
-              .select("session_date")
-              .eq("user_id", user!.id)
-              .gte("session_date", monthStart)
-              .lte("session_date", localDate)
-              .order("session_date", { ascending: false }),
-            supabase
-              .from("runs")
-              .select("distance_miles")
-              .eq("user_id", user!.id)
-              .gte("run_date", weekStart)
-              .lte("run_date", localDate),
-            supabase
-              .from("activities")
-              .select("id")
-              .eq("user_id", user!.id)
-              .gte("activity_date", weekStart)
-              .lte("activity_date", localDate),
-          ]);
+        // Determine date range based on period
+        let start: string;
+        let end: string = targetDate;
+
+        switch (period) {
+          case "day":
+            start = targetDate;
+            break;
+          case "week":
+            start = weekStart;
+            break;
+          case "month":
+            start = monthStart;
+            break;
+          default:
+            start = targetDate;
+        }
+
+        const [repsRes, gymRes, runsRes, activitiesRes] = await Promise.all([
+          supabase
+            .from("daily_totals")
+            .select("reps")
+            .eq("user_id", user!.id)
+            .gte("log_date", start)
+            .lte("log_date", end),
+          supabase
+            .from("gym_sessions")
+            .select("session_date")
+            .eq("user_id", user!.id)
+            .gte("session_date", start)
+            .lte("session_date", end),
+          supabase
+            .from("runs")
+            .select("distance_miles")
+            .eq("user_id", user!.id)
+            .gte("run_date", start)
+            .lte("run_date", end),
+          supabase
+            .from("activities")
+            .select("id")
+            .eq("user_id", user!.id)
+            .gte("activity_date", start)
+            .lte("activity_date", end),
+        ]);
 
         return {
-          reps: {
-            today: todayReps.data?.reduce((sum, r) => sum + r.reps, 0) || 0,
-            week: weekReps.data?.reduce((sum, r) => sum + r.reps, 0) || 0,
-          },
-          gym: {
-            today: (todayGym.data?.length || 0) > 0,
-            thisMonth: monthGym.data?.length || 0,
-            lastWorkout: monthGym.data?.[0]?.session_date || null,
-          },
+          reps: repsRes.data?.reduce((sum, r) => sum + r.reps, 0) || 0,
+          gym: new Set(gymRes.data?.map((g) => g.session_date) || []).size,
           runs: {
-            thisWeek: weekRuns.data?.length || 0,
-            totalMiles:
-              weekRuns.data?.reduce(
-                (sum, r) => sum + Number(r.distance_miles),
-                0
-              ) || 0,
+            count: runsRes.data?.length || 0,
+            totalMiles: runsRes.data?.reduce((sum, r) => sum + Number(r.distance_miles), 0) || 0,
           },
-          activities: {
-            thisWeek: weekActivities.data?.length || 0,
-          },
+          activities: activitiesRes.data?.length || 0,
         } as DashboardStats;
       }),
     {
@@ -431,7 +625,10 @@ export function useDashboardStats() {
 
 // Helper to invalidate dashboard stats
 function invalidateDashboardStats(userId: string, localDate: string) {
-  mutate(dataKeys.dashboardStats(userId, localDate));
+  // Invalidate all period-based caches
+  mutate(`${dataKeys.dashboardStats(userId, localDate)}-day`);
+  mutate(`${dataKeys.dashboardStats(userId, localDate)}-week`);
+  mutate(`${dataKeys.dashboardStats(userId, localDate)}-month`);
 }
 
 // Invalidate all data for a user (useful after mutations)
@@ -461,16 +658,27 @@ type FocusData = {
   weeklyRunDays: number;
   todayHasGym: boolean;
   todayHasRun: boolean;
+  currentStreak: number;
+  todayGoalComplete: boolean;
+  weeklyReschedules: Array<{
+    goal_type: "gym" | "run";
+    original_day: number;
+    new_day: number;
+  }>;
 };
 
-export function useFocusData() {
+export function useFocusData(selectedDate?: string) {
   const { user } = useAuth();
   const localDate = useLocalDate();
+  // Use selectedDate if provided, otherwise use today
+  const targetDate = selectedDate || localDate;
   const currentYear = new Date().getFullYear();
-  const weekStart = getWeekStartDate(localDate);
+  const weekStart = getWeekStartDate(targetDate);
+  // Get user's signup date (fallback to 2026-01-01 for safety)
+  const userStartDate = user?.created_at?.split("T")[0] || "2026-01-01";
 
   const { data, error, isLoading, mutate: mutateFocus } = useSWR(
-    user ? `focus-data-${user.id}-${localDate}` : null,
+    user ? `focus-data-${user.id}-${targetDate}` : null,
     () =>
       fetcher(async () => {
         // Fetch all data in parallel for maximum speed
@@ -482,6 +690,7 @@ export function useFocusData() {
           fitnessGoalsRes,
           gymRes,
           runRes,
+          reschedulesRes,
         ] = await Promise.all([
           supabase
             .from("exercises")
@@ -497,7 +706,7 @@ export function useFocusData() {
             .from("daily_totals")
             .select("exercise_id, reps")
             .eq("user_id", user!.id)
-            .eq("log_date", localDate),
+            .eq("log_date", targetDate),
           supabase
             .from("daily_totals")
             .select("exercise_id, reps")
@@ -513,14 +722,18 @@ export function useFocusData() {
             .from("gym_sessions")
             .select("session_date")
             .eq("user_id", user!.id)
-            .gte("session_date", weekStart)
-            .lte("session_date", localDate),
+            .eq("session_date", targetDate),
           supabase
             .from("runs")
             .select("run_date")
             .eq("user_id", user!.id)
-            .gte("run_date", weekStart)
-            .lte("run_date", localDate),
+            .eq("run_date", targetDate),
+          // Fetch reschedules for the current week
+          supabase
+            .from("weekly_reschedules")
+            .select("*")
+            .eq("user_id", user!.id)
+            .eq("week_start", weekStart),
         ]);
 
         // Create maps for quick lookup
@@ -569,17 +782,182 @@ export function useFocusData() {
           runRes.data?.map((r) => r.run_date) || []
         ).size;
 
-        // Check if today has gym or run session
-        const todayHasGym = gymRes.data?.some((g) => g.session_date === localDate) || false;
-        const todayHasRun = runRes.data?.some((r) => r.run_date === localDate) || false;
+        // Check if target date has gym or run session
+        const todayHasGym = gymRes.data?.some((g) => g.session_date === targetDate) || false;
+        const todayHasRun = runRes.data?.some((r) => r.run_date === targetDate) || false;
+
+        // Get gym/run schedules for streak calculation
+        const fitnessGoals = fitnessGoalsRes.data || [];
+        const gymGoal = fitnessGoals.find((g) => g.goal_type === "gym");
+        const runGoal = fitnessGoals.find((g) => g.goal_type === "run");
+        const gymScheduledDays = gymGoal?.scheduled_days || [];
+        const runScheduledDays = runGoal?.scheduled_days || [];
+
+        // Check if today's goals are complete
+        const todayDayOfWeek = new Date().getDay();
+        const isGymScheduledToday = gymScheduledDays.includes(todayDayOfWeek);
+        const isRunScheduledToday = runScheduledDays.includes(todayDayOfWeek);
+
+        // Calculate if all today's goals are complete
+        const exercisesWithGoals = exercises.filter((e) => e.goal !== null);
+        const allExerciseGoalsMet = exercisesWithGoals.every(
+          (e) => e.dailyGoal <= 0 || e.todayReps >= e.dailyGoal
+        );
+        const gymGoalMet = !isGymScheduledToday || todayHasGym;
+        const runGoalMet = !isRunScheduledToday || todayHasRun;
+
+        const hasAnyGoals =
+          exercisesWithGoals.length > 0 || isGymScheduledToday || isRunScheduledToday;
+        const todayGoalComplete =
+          hasAnyGoals && allExerciseGoalsMet && gymGoalMet && runGoalMet;
+
+        // Fetch historical data for streak calculation (last 60 days)
+        const sixtyDaysAgo = new Date();
+        sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+        const sixtyDaysAgoStr = `${sixtyDaysAgo.getFullYear()}-${String(
+          sixtyDaysAgo.getMonth() + 1
+        ).padStart(2, "0")}-${String(sixtyDaysAgo.getDate()).padStart(2, "0")}`;
+
+        const [historicalGym, historicalRuns, historicalReps] = await Promise.all([
+          supabase
+            .from("gym_sessions")
+            .select("session_date")
+            .eq("user_id", user!.id)
+            .gte("session_date", sixtyDaysAgoStr)
+            .lte("session_date", localDate),
+          supabase
+            .from("runs")
+            .select("run_date")
+            .eq("user_id", user!.id)
+            .gte("run_date", sixtyDaysAgoStr)
+            .lte("run_date", localDate),
+          supabase
+            .from("daily_totals")
+            .select("log_date, exercise_id, reps")
+            .eq("user_id", user!.id)
+            .gte("log_date", sixtyDaysAgoStr)
+            .lte("log_date", localDate),
+        ]);
+
+        // Build sets for quick lookup
+        const gymDaysSet = new Set(
+          historicalGym.data?.map((g) => g.session_date) || []
+        );
+        const runDaysSet = new Set(
+          historicalRuns.data?.map((r) => r.run_date) || []
+        );
+
+        // Build daily reps map for each exercise
+        const dailyRepsMap = new Map<string, Map<string, number>>();
+        historicalReps.data?.forEach((row) => {
+          if (!dailyRepsMap.has(row.log_date)) {
+            dailyRepsMap.set(row.log_date, new Map());
+          }
+          const dayMap = dailyRepsMap.get(row.log_date)!;
+          dayMap.set(row.exercise_id, (dayMap.get(row.exercise_id) || 0) + row.reps);
+        });
+
+        // Calculate total daily reps required for rep goals
+        const totalDailyRepsRequired = exercisesWithGoals.reduce((sum, e) => sum + e.dailyGoal, 0);
+        const hasRepGoals = exercisesWithGoals.length > 0 && totalDailyRepsRequired > 0;
+
+        // Helper to check if a date has all goals completed
+        // IMPORTANT: Streak only counts if there ARE scheduled goals and ALL were completed
+        const isGoalCompletedOnDate = (dateStr: string): boolean => {
+          // Don't count dates before user's signup date
+          if (dateStr < userStartDate) return false;
+
+          const [y, m, d] = dateStr.split("-").map(Number);
+          const date = new Date(y, m - 1, d);
+          const dayOfWeek = date.getDay();
+
+          // Check gym if scheduled
+          const gymScheduledForDay = gymScheduledDays.includes(dayOfWeek);
+          const gymDoneOnDay = gymDaysSet.has(dateStr);
+          if (gymScheduledForDay && !gymDoneOnDay) return false;
+
+          // Check run if scheduled
+          const runScheduledForDay = runScheduledDays.includes(dayOfWeek);
+          const runDoneOnDay = runDaysSet.has(dateStr);
+          if (runScheduledForDay && !runDoneOnDay) return false;
+
+          // Check rep goals - if user has rep goals, they need to meet the daily requirement
+          if (hasRepGoals) {
+            const dayRepsMap = dailyRepsMap.get(dateStr);
+            const totalRepsOnDay = dayRepsMap
+              ? Array.from(dayRepsMap.values()).reduce((sum, reps) => sum + reps, 0)
+              : 0;
+            if (totalRepsOnDay < totalDailyRepsRequired) return false;
+          }
+
+          // Streak ONLY counts if there are scheduled goals for this day
+          // and ALL of them were completed (checked above)
+          const hasScheduledGoals = gymScheduledForDay || runScheduledForDay || hasRepGoals;
+
+          // If no goals are scheduled for this day, it doesn't count towards the streak
+          // You can only build/maintain streaks by completing SCHEDULED goals
+          return hasScheduledGoals;
+        };
+
+        // Calculate current streak
+        let currentStreak = 0;
+        const today = localDate;
+        const yesterday = (() => {
+          const [y, m, d] = today.split("-").map(Number);
+          const date = new Date(y, m - 1, d);
+          date.setDate(date.getDate() - 1);
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+            2,
+            "0"
+          )}-${String(date.getDate()).padStart(2, "0")}`;
+        })();
+
+        // Start from today or yesterday if today not complete
+        const todayComplete = isGoalCompletedOnDate(today);
+        const yesterdayComplete = isGoalCompletedOnDate(yesterday);
+
+        if (todayComplete || yesterdayComplete) {
+          currentStreak = todayComplete ? 1 : 0;
+          let checkDate = todayComplete ? today : yesterday;
+          if (!todayComplete && yesterdayComplete) {
+            currentStreak = 1;
+          }
+
+          // Count backwards
+          while (true) {
+            const [y, m, d] = checkDate.split("-").map(Number);
+            const date = new Date(y, m - 1, d);
+            date.setDate(date.getDate() - 1);
+            const prevDateStr = `${date.getFullYear()}-${String(
+              date.getMonth() + 1
+            ).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+            if (isGoalCompletedOnDate(prevDateStr)) {
+              currentStreak++;
+              checkDate = prevDateStr;
+            } else {
+              break;
+            }
+          }
+        }
+
+        // Extract reschedules for the week
+        const weeklyReschedules = (reschedulesRes.data || []).map((r) => ({
+          goal_type: r.goal_type as "gym" | "run",
+          original_day: r.original_day,
+          new_day: r.new_day,
+        }));
 
         return {
           exercises,
-          fitnessGoals: fitnessGoalsRes.data || [],
+          fitnessGoals,
           weeklyGymDays,
           weeklyRunDays,
           todayHasGym,
           todayHasRun,
+          currentStreak,
+          todayGoalComplete,
+          weeklyReschedules,
         } as FocusData;
       }),
     {
@@ -593,6 +971,7 @@ export function useFocusData() {
     isLoading,
     error,
     refresh: mutateFocus,
+    localDate, // Return actual today for comparison
   };
 }
 

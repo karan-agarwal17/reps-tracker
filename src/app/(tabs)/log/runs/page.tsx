@@ -23,6 +23,16 @@ export default function RunsPage() {
   const [newRunNotes, setNewRunNotes] = useState("");
   const [addingRun, setAddingRun] = useState(false);
 
+  // Edit modal state
+  const [editingRun, setEditingRun] = useState<{
+    id: string;
+    date: string;
+    type: RunType;
+    distance: string;
+    notes: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -30,6 +40,7 @@ export default function RunsPage() {
     runs,
     isLoading: loading,
     addRun: addRunMutation,
+    updateRun: updateRunMutation,
     deleteRun: deleteRunMutation,
   } = useRuns(filter);
 
@@ -71,6 +82,26 @@ export default function RunsPage() {
       setDeleteId(null);
     }
     setDeleting(false);
+  };
+
+  const handleUpdateRun = async () => {
+    if (!editingRun) return;
+
+    const distance = parseFloat(editingRun.distance);
+    if (isNaN(distance) || distance <= 0) {
+      setError("Please enter a valid distance");
+      return;
+    }
+
+    setSaving(true);
+    const { error } = await updateRunMutation(editingRun.id, editingRun.date, editingRun.type, distance, editingRun.notes);
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setEditingRun(null);
+    }
+    setSaving(false);
   };
 
   const filterLabels: Record<FilterPeriod, string> = {
@@ -185,7 +216,15 @@ export default function RunsPage() {
           <div className="space-y-2">
             {runs.map((run) => (
               <SwipeableItem key={run.id} onDelete={() => setDeleteId(run.id)}>
-                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4">
+                <div
+                  onClick={() => setEditingRun({
+                    id: run.id,
+                    date: run.run_date,
+                    type: run.run_type as RunType,
+                    distance: String(run.distance_miles),
+                    notes: run.notes || "",
+                  })}
+                  className="flex cursor-pointer items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted/50">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-card-foreground">{formatDate(run.run_date)}</span>
@@ -302,6 +341,97 @@ export default function RunsPage() {
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
                 {addingRun ? "Saving..." : "Log Run"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Modal */}
+      {editingRun && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="mb-4 text-lg font-semibold">Edit Run</h3>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
+              <input
+                type="date"
+                value={editingRun.date}
+                onChange={(e) => setEditingRun({ ...editingRun, date: e.target.value })}
+                max={localDate}
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Type</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingRun({ ...editingRun, type: "outdoor" })}
+                  className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
+                    editingRun.type === "outdoor"
+                      ? "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  Outdoor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingRun({ ...editingRun, type: "indoor" })}
+                  className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
+                    editingRun.type === "indoor"
+                      ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  Indoor
+                </button>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Distance (miles)</label>
+              <input
+                type="number"
+                value={editingRun.distance}
+                onChange={(e) => setEditingRun({ ...editingRun, distance: e.target.value })}
+                placeholder="0.0"
+                step="0.1"
+                min="0"
+                inputMode="decimal"
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
+              <textarea
+                value={editingRun.notes}
+                onChange={(e) => setEditingRun({ ...editingRun, notes: e.target.value })}
+                placeholder="How was your run?"
+                rows={2}
+                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingRun(null)}
+                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateRun}
+                disabled={!editingRun.date || !editingRun.distance || saving}
+                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>

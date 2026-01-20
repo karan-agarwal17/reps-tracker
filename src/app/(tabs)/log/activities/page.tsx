@@ -71,6 +71,20 @@ export default function ActivitiesPage() {
   const [newTypeName, setNewTypeName] = useState("");
   const [addingType, setAddingType] = useState(false);
 
+  // Edit activity modal state
+  const [editingActivity, setEditingActivity] = useState<{
+    id: string;
+    date: string;
+    type: string;
+    subtype: string;
+    matchType: string;
+    duration: string;
+    distance: string;
+    holes: string;
+    notes: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+
   // Delete states
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -201,6 +215,27 @@ export default function ActivitiesPage() {
     return false;
   }, [currentConfig, newActivitySubtype]);
 
+  // Computed config for edit modal
+  const editConfig = useMemo(() => {
+    return DEFAULT_ACTIVITY_CONFIGS[editingActivity?.type || ""] || { needsTime: true };
+  }, [editingActivity?.type]);
+
+  const editShowTimeField = useMemo(() => {
+    if (editConfig.subtypes) {
+      const subtype = editConfig.subtypes.find((s) => s.value === editingActivity?.subtype);
+      return subtype?.needsTime || false;
+    }
+    return editConfig.needsTime || false;
+  }, [editConfig, editingActivity?.subtype]);
+
+  const editShowHolesField = useMemo(() => {
+    if (editConfig.subtypes) {
+      const subtype = editConfig.subtypes.find((s) => s.value === editingActivity?.subtype);
+      return subtype?.needsHoles || false;
+    }
+    return false;
+  }, [editConfig, editingActivity?.subtype]);
+
   const addActivity = async () => {
     if (!user || !newActivityDate || !newActivityType) return;
 
@@ -305,6 +340,45 @@ export default function ActivitiesPage() {
       setError(err instanceof Error ? err.message : "Failed to delete activity type");
     }
     setDeletingType(false);
+  };
+
+  const updateActivity = async () => {
+    if (!user || !editingActivity) return;
+
+    setSaving(true);
+    try {
+      const activityTypeRecord = activityTypes.find((t) => t.name === editingActivity.type);
+
+      // Determine the subtype value based on the activity type
+      const subtypeValue = editingActivity.subtype || editingActivity.matchType || null;
+
+      const { data, error: updateError } = await supabase
+        .from("activities")
+        .update({
+          activity_date: editingActivity.date,
+          activity_type: editingActivity.type,
+          activity_type_id: activityTypeRecord?.id || null,
+          subtype: subtypeValue,
+          duration_minutes: editingActivity.duration ? parseInt(editingActivity.duration) : null,
+          distance_miles: editingActivity.distance ? parseFloat(editingActivity.distance) : null,
+          holes: editingActivity.holes ? parseInt(editingActivity.holes) : null,
+          notes: editingActivity.notes.trim() || null,
+        })
+        .eq("id", editingActivity.id)
+        .eq("user_id", user.id)
+        .select()
+        .single();
+
+      if (updateError) throw updateError;
+
+      setActivities((prev) =>
+        prev.map((a) => (a.id === editingActivity.id ? data : a))
+      );
+      setEditingActivity(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update activity");
+    }
+    setSaving(false);
   };
 
   const resetForm = () => {
@@ -514,7 +588,24 @@ export default function ActivitiesPage() {
           <div className="space-y-2">
             {filteredActivities.map((activity) => (
               <SwipeableItem key={activity.id} onDelete={() => setDeleteId(activity.id)}>
-                <div className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-4">
+                <div
+                  onClick={() => {
+                    // Determine if subtype is a match type or activity subtype
+                    const config = DEFAULT_ACTIVITY_CONFIGS[activity.activity_type];
+                    const isMatchType = config?.matchTypes?.some((mt) => mt.value === activity.subtype);
+                    setEditingActivity({
+                      id: activity.id,
+                      date: activity.activity_date,
+                      type: activity.activity_type,
+                      subtype: isMatchType ? "" : (activity.subtype || ""),
+                      matchType: isMatchType ? (activity.subtype || "") : "",
+                      duration: activity.duration_minutes ? String(activity.duration_minutes) : "",
+                      distance: activity.distance_miles ? String(activity.distance_miles) : "",
+                      holes: activity.holes ? String(activity.holes) : "",
+                      notes: activity.notes || "",
+                    });
+                  }}
+                  className="flex cursor-pointer items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted/50">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-card-foreground">{activity.activity_type}</span>
@@ -708,6 +799,184 @@ export default function ActivitiesPage() {
                 className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
               >
                 {addingActivity ? "Saving..." : "Log Activity"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Activity Modal */}
+      {editingActivity && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="mb-4 text-lg font-semibold">Edit Activity</h3>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
+              <input
+                type="date"
+                value={editingActivity.date}
+                onChange={(e) => setEditingActivity({ ...editingActivity, date: e.target.value })}
+                max={localDate}
+                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Activity Type</label>
+              <div className="grid grid-cols-2 gap-2">
+                {activityTypes.map((type) => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => {
+                      setEditingActivity({
+                        ...editingActivity,
+                        type: type.name,
+                        subtype: "",
+                        matchType: "",
+                      });
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                      editingActivity.type === type.name
+                        ? "border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"
+                        : "border-border hover:bg-muted"
+                    }`}
+                  >
+                    {type.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Golf subtypes */}
+            {editConfig.subtypes && (
+              <div className="mb-4">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Type</label>
+                <div className="flex gap-2">
+                  {editConfig.subtypes.map((subtype) => (
+                    <button
+                      key={subtype.value}
+                      type="button"
+                      onClick={() => setEditingActivity({ ...editingActivity, subtype: subtype.value })}
+                      className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                        editingActivity.subtype === subtype.value
+                          ? "border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      {subtype.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Badminton match types */}
+            {editConfig.matchTypes && (
+              <div className="mb-4">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Match Type</label>
+                <div className="flex gap-2">
+                  {editConfig.matchTypes.map((mt) => (
+                    <button
+                      key={mt.value}
+                      type="button"
+                      onClick={() => setEditingActivity({ ...editingActivity, matchType: mt.value })}
+                      className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                        editingActivity.matchType === mt.value
+                          ? "border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      {mt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Time field */}
+            {editShowTimeField && (
+              <div className="mb-4">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Duration (minutes)</label>
+                <input
+                  type="number"
+                  value={editingActivity.duration}
+                  onChange={(e) => setEditingActivity({ ...editingActivity, duration: e.target.value })}
+                  placeholder="60"
+                  min="1"
+                  inputMode="numeric"
+                  className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            )}
+
+            {/* Holes field (Golf course) */}
+            {editShowHolesField && (
+              <div className="mb-4">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Number of Holes</label>
+                <div className="flex gap-2">
+                  {[9, 18].map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setEditingActivity({ ...editingActivity, holes: String(h) })}
+                      className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                        editingActivity.holes === String(h)
+                          ? "border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      {h} holes
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Distance field (Hiking) */}
+            {editConfig.needsDistance && (
+              <div className="mb-4">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Distance (miles)</label>
+                <input
+                  type="number"
+                  value={editingActivity.distance}
+                  onChange={(e) => setEditingActivity({ ...editingActivity, distance: e.target.value })}
+                  placeholder="0.0"
+                  step="0.1"
+                  min="0"
+                  inputMode="decimal"
+                  className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            )}
+
+            <div className="mb-4">
+              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
+              <textarea
+                value={editingActivity.notes}
+                onChange={(e) => setEditingActivity({ ...editingActivity, notes: e.target.value })}
+                placeholder="How was it?"
+                rows={2}
+                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingActivity(null)}
+                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={updateActivity}
+                disabled={!editingActivity.date || !editingActivity.type || saving}
+                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>
