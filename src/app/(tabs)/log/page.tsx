@@ -3,7 +3,7 @@
 import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useLocalDate } from "@/hooks/useLocalDate";
-import { useDashboardStats } from "@/hooks/useData";
+import { useDashboardStats } from "@/hooks/data";
 
 type Period = "day" | "week" | "month";
 

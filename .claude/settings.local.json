@@ -14,7 +14,12 @@
       "Bash(tail:*)",
       "Bash(wc:*)",
       "Bash(cat:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(for f in src/lib/repositories/*.ts)",
+      "Bash(do sed -i '' 's/validation\\\\.error\\\\.errors/validation.error.issues/g' \"$f\")",
+      "Bash(done)",
+      "Bash(npm run test:run:*)",
+      "Bash(npm run typecheck:*)"
     ]
   }
 }

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-import { useFocusData } from "@/hooks/useData";
+import { useFocusData } from "@/hooks/data";
 import { FocusSkeleton } from "@/components/Skeleton";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/useAuth";

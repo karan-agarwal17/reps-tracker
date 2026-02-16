@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRepsPage } from "@/hooks/useData";
+import { useRepsPage } from "@/hooks/data";
 import { ExerciseCardSkeleton } from "@/components/Skeleton";
 
 type FilterPeriod = "today" | "week" | "month" | "year";

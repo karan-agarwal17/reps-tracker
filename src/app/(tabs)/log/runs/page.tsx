@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useLocalDate } from "@/hooks/useLocalDate";
-import { useRuns } from "@/hooks/useData";
+import { useRuns } from "@/hooks/data";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
 

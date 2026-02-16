@@ -9,7 +9,7 @@ import {
   getWeekStartDate,
   getDaysLeftInYear,
 } from "@/hooks/useLocalDate";
-import { useProgressCalendar, useProgressGoals } from "@/hooks/useData";
+import { useProgressCalendar, useProgressGoals } from "@/hooks/data";
 import type { Exercise, Goal, FitnessGoal } from "@/lib/supabase/types";
 import { ProgressSkeleton } from "@/components/Skeleton";
 import { DayPicker, formatScheduledDays } from "@/components/DayPicker";

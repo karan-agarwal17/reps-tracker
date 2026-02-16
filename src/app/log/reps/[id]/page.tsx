@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
-import { useExerciseDetail } from "@/hooks/useData";
+import { useExerciseDetail } from "@/hooks/data";
 import { Skeleton } from "@/components/Skeleton";
 
 type PageProps = {
