@@ -8,6 +8,7 @@ export { dailyTotalsRepository } from "./dailyTotalsRepository";
 export { goalsRepository } from "./goalsRepository";
 export { fitnessGoalsRepository } from "./fitnessGoalsRepository";
 export { weeklyReschedulesRepository } from "./weeklyReschedulesRepository";
+export { weeklyPlansRepository } from "./weeklyPlansRepository";
 export { userProfileRepository } from "./userProfileRepository";
 
 // Re-export base and errors

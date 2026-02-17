@@ -210,9 +210,10 @@ class ProgressServiceClass {
     const [year, month, day] = dateStr.split("-").map(Number);
     const date = new Date(year, month - 1, day);
     const dayOfWeek = date.getDay();
-    const diff = date.getDate() - dayOfWeek;
-    const weekStart = new Date(date.setDate(diff));
-    return `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, "0")}-${String(weekStart.getDate()).padStart(2, "0")}`;
+    // Week starts on MONDAY (consistent with useLocalDate.ts)
+    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    date.setDate(date.getDate() - daysToSubtract);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 }
 

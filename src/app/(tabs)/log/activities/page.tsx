@@ -42,6 +42,16 @@ const DEFAULT_ACTIVITY_CONFIGS: Record<string, {
 
 const DEFAULT_TYPES = ["Golf", "Badminton", "Swimming", "Hiking", "Soccer", "Other"];
 
+// Emoji icons for default activity types
+const DEFAULT_TYPE_ICONS: Record<string, string> = {
+  Golf: "⛳",
+  Badminton: "🏸",
+  Swimming: "🏊",
+  Hiking: "🥾",
+  Soccer: "⚽",
+  Other: "⭐",
+};
+
 export default function ActivitiesPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -127,7 +137,7 @@ export default function ActivitiesPage() {
         const defaultTypes = DEFAULT_TYPES.map((name, index) => ({
           user_id: user.id,
           name,
-          icon: "star",
+          icon: DEFAULT_TYPE_ICONS[name] || "⭐",
           sort_order: index,
         }));
 

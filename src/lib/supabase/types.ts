@@ -6,6 +6,14 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
+// Plan item structure for weekly plans (JSONB format)
+export type PlanItemJson = {
+  id: string;
+  type: "gym" | "run" | "activity";
+  activity_type_id?: string;
+  name?: string;
+};
+
 export interface Database {
   public: {
     Tables: {
@@ -218,6 +226,7 @@ export interface Database {
           scheduled_days: number[] | null;
           annual_target: number | null;
           days_per_week: number | null;
+          weekly_template: PlanItemJson[][] | null;
           created_at: string;
           updated_at: string;
         };
@@ -231,6 +240,7 @@ export interface Database {
           scheduled_days?: number[] | null;
           annual_target?: number | null;
           days_per_week?: number | null;
+          weekly_template?: PlanItemJson[][] | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -244,6 +254,7 @@ export interface Database {
           scheduled_days?: number[] | null;
           annual_target?: number | null;
           days_per_week?: number | null;
+          weekly_template?: PlanItemJson[][] | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -342,6 +353,33 @@ export interface Database {
         };
         Relationships: [];
       };
+      weekly_plans: {
+        Row: {
+          id: string;
+          user_id: string;
+          week_start: string;
+          day_plans: PlanItemJson[][];
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          week_start: string;
+          day_plans: PlanItemJson[][];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          week_start?: string;
+          day_plans?: PlanItemJson[][];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -369,3 +407,4 @@ export type FitnessGoal = Database["public"]["Tables"]["fitness_goals"]["Row"];
 export type UserProfile = Database["public"]["Tables"]["user_profiles"]["Row"];
 export type WeeklyReschedule = Database["public"]["Tables"]["weekly_reschedules"]["Row"];
 export type OfflineSyncQueue = Database["public"]["Tables"]["offline_sync_queue"]["Row"];
+export type WeeklyPlan = Database["public"]["Tables"]["weekly_plans"]["Row"];

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { uuidSchema, dateSchema, yearSchema, timestampSchema, dayOfWeekSchema } from "./common";
+import { dayPlansArraySchema } from "./weeklyPlan";
 
 // Goal type enum
 export const goalTypeSchema = z.enum(["gym", "run"]);
@@ -46,6 +47,7 @@ export const fitnessGoalSchema = z.object({
   scheduled_days: z.array(dayOfWeekSchema).nullable(),
   annual_target: z.number().int().min(0).nullable(),
   days_per_week: z.number().int().min(0).max(7).nullable(),
+  weekly_template: dayPlansArraySchema.nullable(),
   created_at: timestampSchema,
   updated_at: timestampSchema,
 });
@@ -59,6 +61,7 @@ export const upsertFitnessGoalInput = z.object({
   scheduled_days: z.array(dayOfWeekSchema).nullable().optional(),
   annual_target: z.number().int().min(0).nullable().optional(),
   days_per_week: z.number().int().min(0).max(7).nullable().optional(),
+  weekly_template: dayPlansArraySchema.nullable().optional(),
 });
 
 export const updateFitnessGoalInput = z.object({
@@ -67,6 +70,7 @@ export const updateFitnessGoalInput = z.object({
   scheduled_days: z.array(dayOfWeekSchema).nullable().optional(),
   annual_target: z.number().int().min(0).nullable().optional(),
   days_per_week: z.number().int().min(0).max(7).nullable().optional(),
+  weekly_template: dayPlansArraySchema.nullable().optional(),
 });
 
 // Type exports

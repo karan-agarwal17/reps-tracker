@@ -19,7 +19,8 @@
       "Bash(do sed -i '' 's/validation\\\\.error\\\\.errors/validation.error.issues/g' \"$f\")",
       "Bash(done)",
       "Bash(npm run test:run:*)",
-      "Bash(npm run typecheck:*)"
+      "Bash(npm run typecheck:*)",
+      "Bash(xargs:*)"
     ]
   }
 }

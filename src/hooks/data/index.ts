@@ -8,6 +8,7 @@ export { useRepsPage } from "./useRepsPage";
 export { useExerciseDetail } from "./useExerciseDetail";
 export { useProgressCalendar, type ProgressCalendarData } from "./useProgressCalendar";
 export { useProgressGoals, type ProgressGoalsData } from "./useProgressGoals";
+export { useWeeklyPlan, useDefaultTemplate, type WeeklyPlanData } from "./useWeeklyPlan";
 
 // Re-export types and utilities
 export { cacheKeys } from "./cacheKeys";

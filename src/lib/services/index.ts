@@ -5,6 +5,7 @@ export { activityService } from "./activityService";
 export { exerciseService } from "./exerciseService";
 export { goalsService } from "./goalsService";
 export { fitnessGoalsService } from "./fitnessGoalsService";
+export { weeklyPlanService } from "./weeklyPlanService";
 export { dashboardService, type DashboardStats } from "./dashboardService";
 export { progressService, type CalendarDayData, type MonthStats, type ProgressCalendarData, type ProgressGoalsData } from "./progressService";
 export { focusService, type ExerciseWithProgress, type FocusData } from "./focusService";

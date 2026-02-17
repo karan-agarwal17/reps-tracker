@@ -21,4 +21,8 @@ export const cacheKeys = {
     `progress-calendar-${userId}-${year}-${month}`,
   progressGoals: (userId: string, date: string) =>
     `progress-goals-${userId}-${date}`,
+  weeklyPlan: (userId: string, weekStart: string) =>
+    `weekly-plan-${userId}-${weekStart}`,
+  defaultTemplate: (userId: string) =>
+    `default-template-${userId}`,
 };

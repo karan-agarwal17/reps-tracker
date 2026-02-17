@@ -29,6 +29,20 @@ const ACTIVITY_OPTIONS = [
   "Tennis",
 ];
 
+// Emoji icons for activity types
+const ACTIVITY_ICONS: Record<string, string> = {
+  Golf: "⛳",
+  Badminton: "🏸",
+  Swimming: "🏊",
+  Hiking: "🥾",
+  Soccer: "⚽",
+  Cycling: "🚴",
+  Yoga: "🧘",
+  Tennis: "🎾",
+  Squash: "🎾",
+  Other: "⭐",
+};
+
 type OnboardingStep = 1 | 2 | 3 | 4 | "complete";
 
 export default function OnboardingPage() {
@@ -129,7 +143,7 @@ export default function OnboardingPage() {
           defaultActivities.map((name, index) => ({
             user_id: user.id,
             name,
-            icon: "star",
+            icon: ACTIVITY_ICONS[name] || "⭐",
             sort_order: index,
           }))
         );
@@ -218,7 +232,7 @@ export default function OnboardingPage() {
             activitiesToCreate.map((name, index) => ({
               user_id: user.id,
               name,
-              icon: "star",
+              icon: ACTIVITY_ICONS[name] || "⭐",
               sort_order: index,
             }))
           );

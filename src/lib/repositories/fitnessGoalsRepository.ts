@@ -55,12 +55,13 @@ class FitnessGoalsRepositoryClass extends BaseRepository<
     // Validate input
     const validation = upsertFitnessGoalInput.safeParse(input);
     if (!validation.success) {
+      const validationMsg = validation.error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(", ");
       return {
         data: null,
         error: RepositoryError.validationFailed(
           this.tableName,
           "upsert",
-          validation.error.issues.map(e => e.message).join(", ")
+          validationMsg
         ),
       };
     }
@@ -77,8 +78,9 @@ class FitnessGoalsRepositoryClass extends BaseRepository<
           scheduled_days: validation.data.scheduled_days ?? null,
           annual_target: validation.data.annual_target ?? null,
           days_per_week: validation.data.days_per_week ?? null,
+          weekly_template: validation.data.weekly_template ?? null,
         },
-        { onConflict: "user_id,goal_type,year" }
+        { onConflict: "user_id,goal_type,period,year" }
       )
       .select()
       .single();

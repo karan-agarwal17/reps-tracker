@@ -9,10 +9,26 @@ import {
   getWeekStartDate,
   getDaysLeftInYear,
 } from "@/hooks/useLocalDate";
-import { useProgressCalendar, useProgressGoals } from "@/hooks/data";
+import { useProgressCalendar, useProgressGoals, useDefaultTemplate } from "@/hooks/data";
 import type { Exercise, Goal, FitnessGoal } from "@/lib/supabase/types";
+import type { DayPlansArray, DayPlan } from "@/lib/schemas";
+import { DEFAULT_WEEK_TEMPLATE } from "@/lib/schemas";
 import { ProgressSkeleton } from "@/components/Skeleton";
 import { DayPicker, formatScheduledDays } from "@/components/DayPicker";
+import { WeeklyPlanEditor } from "@/components/WeeklyPlanEditor";
+
+// Helper to get display info for a day plan
+function getDayPlanDisplay(dayPlan: DayPlan): { color: string; label: string } {
+  if (dayPlan.length === 0) return { color: "bg-gray-500", label: "R" };
+  if (dayPlan.length > 1) return { color: "bg-orange-500", label: String(dayPlan.length) };
+  const type = dayPlan[0].type;
+  switch (type) {
+    case "gym": return { color: "bg-purple-500", label: "G" };
+    case "run": return { color: "bg-green-500", label: "Rn" };
+    case "activity": return { color: "bg-blue-500", label: "A" };
+    default: return { color: "bg-gray-500", label: "R" };
+  }
+}
 
 type TabView = "calendar" | "goals";
 type GoalsView = "list" | "gym" | "run" | "rep" | "rep-detail";
@@ -123,6 +139,9 @@ export default function ProgressPage() {
   // All-time stats
   const [allTimeStats, setAllTimeStats] = useState<AllTimeStats | null>(null);
 
+  // Weekly template editor state
+  const [showTemplateEditor, setShowTemplateEditor] = useState(false);
+
   // SWR hooks for instant loading
   const {
     calendarData: swrCalendarData,
@@ -134,6 +153,13 @@ export default function ProgressPage() {
     data: goalsData,
     isLoading: goalsLoading,
   } = useProgressGoals();
+
+  // Weekly template hook
+  const {
+    data: defaultTemplate,
+    saveTemplate,
+    refresh: refreshTemplate,
+  } = useDefaultTemplate();
 
   // Sync SWR data to local state for compatibility
   useEffect(() => {
@@ -1973,6 +1999,39 @@ export default function ProgressPage() {
                 </div>
               </section>
 
+              {/* Weekly Template Section */}
+              <section>
+                <h2 className="mb-4 text-lg font-semibold">
+                  Default Weekly Template
+                </h2>
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    Set your default workout schedule. This template applies to all weeks unless you customize a specific week.
+                  </p>
+                  <div className="mb-4 grid grid-cols-7 gap-1.5">
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => {
+                      const dayPlan = defaultTemplate?.[index] ?? [];
+                      const { color, label } = getDayPlanDisplay(dayPlan);
+                      return (
+                        <div key={index} className="flex flex-col items-center gap-1">
+                          <span className="text-[10px] text-muted-foreground">{day}</span>
+                          <div className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white ${color}`}>
+                            {label}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowTemplateEditor(true)}
+                    className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                  >
+                    Edit Default Template
+                  </button>
+                </div>
+              </section>
+
               {/* Year Summary */}
               <section className="rounded-xl border border-border bg-card p-4">
                 <div className="grid grid-cols-2 gap-4 text-center">
@@ -2848,6 +2907,24 @@ export default function ProgressPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Weekly Template Editor Modal */}
+      {showTemplateEditor && (
+        <WeeklyPlanEditor
+          weekStart={getWeekStartDate(localDate)}
+          currentPlan={defaultTemplate ?? DEFAULT_WEEK_TEMPLATE}
+          isCustomized={false}
+          onSave={async (plan) => {
+            const result = await saveTemplate(plan);
+            if (result.success) {
+              refreshTemplate();
+            }
+            return result;
+          }}
+          onRevert={async () => true}
+          onClose={() => setShowTemplateEditor(false)}
+        />
       )}
     </div>
   );
