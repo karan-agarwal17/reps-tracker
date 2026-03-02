@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRepsPage } from "@/hooks/data";
 import { ExerciseCardSkeleton } from "@/components/Skeleton";
+import { SwipeableItem } from "@/components/SwipeableItem";
+import { useToast } from "@/components/Toast";
 
 type FilterPeriod = "today" | "week" | "month" | "year";
 
@@ -21,14 +23,19 @@ export default function RepsPage() {
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
+  const { showToast } = useToast();
 
   const {
-    exercises,
+    exercises: rawExercises,
     totals,
     isLoading: loading,
     addExercise: addExerciseMutation,
     deleteExercise: deleteExerciseMutation,
   } = useRepsPage(filter, selectedYear);
+
+  const exercises = rawExercises.filter((e) => !hiddenIds.has(e.id));
 
   const handleAddExercise = async () => {
     if (!newExerciseName.trim()) return;
@@ -40,20 +47,48 @@ export default function RepsPage() {
     } else {
       setNewExerciseName("");
       setShowAddModal(false);
+      showToast("Exercise added");
     }
     setAddingExercise(false);
   };
 
-  const handleDeleteExercise = async (id: string) => {
-    setDeleting(true);
-    const { error } = await deleteExerciseMutation(id);
-    if (error) {
-      setError(error.message);
-    } else {
-      setDeleteId(null);
+  const handleDeleteExercise = useCallback((id: string) => {
+    if (pendingDeleteRef.current) {
+      clearTimeout(pendingDeleteRef.current.timeout);
+      const prevId = pendingDeleteRef.current.id;
+      deleteExerciseMutation(prevId);
     }
-    setDeleting(false);
-  };
+
+    setHiddenIds((prev) => new Set(prev).add(id));
+    setDeleteId(null);
+
+    const timeout = setTimeout(() => {
+      deleteExerciseMutation(id);
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      pendingDeleteRef.current = null;
+    }, 5000);
+
+    pendingDeleteRef.current = { id, timeout };
+
+    showToast("Exercise deleted", "undo", {
+      duration: 5000,
+      onUndo: () => {
+        if (pendingDeleteRef.current?.id === id) {
+          clearTimeout(pendingDeleteRef.current.timeout);
+          pendingDeleteRef.current = null;
+        }
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      },
+    });
+  }, [deleteExerciseMutation, showToast]);
 
   const filterLabels: Record<FilterPeriod, string> = {
     today: "Today",
@@ -252,7 +287,7 @@ export default function RepsPage() {
         ) : (
           <div className="space-y-2">
             {exercises.map((exercise) => (
-              <div key={exercise.id} className="group relative">
+              <SwipeableItem key={exercise.id} onDelete={() => setDeleteId(exercise.id)}>
                 <Link
                   href={`/log/reps/${exercise.id}`}
                   className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted"
@@ -282,30 +317,7 @@ export default function RepsPage() {
                     </svg>
                   </div>
                 </Link>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setDeleteId(exercise.id);
-                  }}
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={2}
-                    stroke="currentColor"
-                    className="h-3.5 w-3.5"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M6 18 18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
+              </SwipeableItem>
             ))}
           </div>
         )}
@@ -370,10 +382,9 @@ export default function RepsPage() {
               <button
                 type="button"
                 onClick={() => handleDeleteExercise(deleteId)}
-                disabled={deleting}
-                className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50"
+                className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white"
               >
-                {deleting ? "Deleting..." : "Delete"}
+                Delete
               </button>
             </div>
           </div>

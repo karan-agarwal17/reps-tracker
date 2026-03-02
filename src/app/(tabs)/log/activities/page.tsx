@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -8,6 +8,7 @@ import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
 import type { Activity, ActivityType } from "@/lib/supabase/types";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
+import { useToast } from "@/components/Toast";
 
 type FilterPeriod = "week" | "month" | "year";
 type SortBy = "date" | "recently_added";
@@ -100,6 +101,9 @@ export default function ActivitiesPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteTypeId, setDeleteTypeId] = useState<string | null>(null);
   const [deletingType, setDeletingType] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
+  const { showToast } = useToast();
 
   // Manage types view
   const [showManageTypes, setShowManageTypes] = useState(false);
@@ -178,7 +182,7 @@ export default function ActivitiesPage() {
 
   // Filtered and sorted activities
   const filteredActivities = useMemo(() => {
-    let result = [...activities];
+    let result = activities.filter((a) => !hiddenIds.has(a.id));
 
     // Apply category filter
     if (categoryFilter !== "all") {
@@ -193,7 +197,7 @@ export default function ActivitiesPage() {
     }
 
     return result;
-  }, [activities, categoryFilter, sortBy]);
+  }, [activities, categoryFilter, sortBy, hiddenIds]);
 
   useEffect(() => {
     const init = async () => {
@@ -278,32 +282,63 @@ export default function ActivitiesPage() {
       );
       resetForm();
       setShowAddModal(false);
+      showToast("Activity logged");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add activity");
     }
     setAddingActivity(false);
   };
 
-  const deleteActivity = async (id: string) => {
+  const deleteActivity = useCallback((id: string) => {
     if (!user) return;
 
-    setDeleting(true);
-    try {
-      const { error: deleteError } = await supabase
-        .from("activities")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user.id);
-
-      if (deleteError) throw deleteError;
-
-      setActivities((prev) => prev.filter((a) => a.id !== id));
-      setDeleteId(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete activity");
+    if (pendingDeleteRef.current) {
+      clearTimeout(pendingDeleteRef.current.timeout);
+      const prevId = pendingDeleteRef.current.id;
+      supabase.from("activities").delete().eq("id", prevId).eq("user_id", user.id);
     }
-    setDeleting(false);
-  };
+
+    setHiddenIds((prev) => new Set(prev).add(id));
+    setDeleteId(null);
+
+    const timeout = setTimeout(async () => {
+      try {
+        const { error: deleteError } = await supabase
+          .from("activities")
+          .delete()
+          .eq("id", id)
+          .eq("user_id", user.id);
+
+        if (deleteError) throw deleteError;
+        setActivities((prev) => prev.filter((a) => a.id !== id));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to delete activity");
+      }
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      pendingDeleteRef.current = null;
+    }, 5000);
+
+    pendingDeleteRef.current = { id, timeout };
+
+    showToast("Activity deleted", "undo", {
+      duration: 5000,
+      onUndo: () => {
+        if (pendingDeleteRef.current?.id === id) {
+          clearTimeout(pendingDeleteRef.current.timeout);
+          pendingDeleteRef.current = null;
+        }
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      },
+    });
+  }, [user, showToast]);
 
   const addActivityType = async () => {
     if (!user || !newTypeName.trim()) return;
@@ -1092,8 +1127,8 @@ export default function ActivitiesPage() {
             <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this activity.</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => deleteActivity(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
-                {deleting ? "Deleting..." : "Delete"}
+              <button type="button" onClick={() => deleteActivity(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+                Delete
               </button>
             </div>
           </div>

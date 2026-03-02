@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useToast } from "@/components/Toast";
 import {
   DndContext,
   DragOverlay,
@@ -299,6 +300,8 @@ export function WeeklyPlanEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const { showToast } = useToast();
 
   // Load activity types
   useEffect(() => {
@@ -436,6 +439,7 @@ export function WeeklyPlanEditor({
     const result = await onSave(editedPlan);
 
     if (result.success) {
+      showToast("Week plan saved");
       await onClose();
     } else {
       setSaveError(result.error || "Failed to save. Please try again.");
@@ -455,6 +459,15 @@ export function WeeklyPlanEditor({
 
   // Check for changes
   const hasChanges = JSON.stringify(editedPlan) !== JSON.stringify(currentPlan);
+
+  // Guarded close — prompts if there are unsaved changes
+  const handleClose = () => {
+    if (hasChanges) {
+      setShowDiscardConfirm(true);
+    } else {
+      onClose();
+    }
+  };
 
   // Get week dates
   const getWeekDates = (): Date[] => {
@@ -492,7 +505,7 @@ export function WeeklyPlanEditor({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
@@ -569,7 +582,7 @@ export function WeeklyPlanEditor({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="flex-1 rounded-xl border border-border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               Cancel
@@ -585,6 +598,35 @@ export function WeeklyPlanEditor({
           </div>
         </div>
       </div>
+
+      {/* Discard changes confirmation */}
+      {showDiscardConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-xs rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h4 className="mb-2 font-semibold">Unsaved changes</h4>
+            <p className="mb-4 text-sm text-muted-foreground">You have unsaved changes. Discard them?</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="flex-1 rounded-xl border border-border py-2.5 text-sm font-medium hover:bg-muted"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDiscardConfirm(false);
+                  onClose();
+                }}
+                className="flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-medium text-white"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add item picker modal */}
       {addingToDay !== null && (

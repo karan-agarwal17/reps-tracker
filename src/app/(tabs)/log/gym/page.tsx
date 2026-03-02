@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { useGymSessions } from "@/hooks/data";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
+import { useToast } from "@/components/Toast";
 
 type FilterPeriod = "week" | "month" | "year";
 
@@ -30,14 +31,19 @@ export default function GymPage() {
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
+  const { showToast } = useToast();
 
   const {
-    sessions,
+    sessions: rawSessions,
     isLoading: loading,
     addSession: addSessionMutation,
     updateSession: updateSessionMutation,
     deleteSession: deleteSessionMutation,
   } = useGymSessions(filter);
+
+  const sessions = rawSessions.filter((s) => !hiddenIds.has(s.id));
 
   const handleAddSession = async () => {
     if (!newSessionDate) return;
@@ -51,21 +57,53 @@ export default function GymPage() {
       setNewSessionDate(localDate);
       setNewSessionNotes("");
       setShowAddModal(false);
+      showToast("Session logged");
     }
     setAddingSession(false);
   };
 
-  const handleDeleteSession = async (id: string) => {
-    setDeleting(true);
-    const { error } = await deleteSessionMutation(id);
-
-    if (error) {
-      setError(error.message);
-    } else {
-      setDeleteId(null);
+  const handleDeleteSession = useCallback((id: string) => {
+    // Cancel any existing pending delete
+    if (pendingDeleteRef.current) {
+      clearTimeout(pendingDeleteRef.current.timeout);
+      // Execute the previous pending delete immediately
+      const prevId = pendingDeleteRef.current.id;
+      deleteSessionMutation(prevId);
     }
-    setDeleting(false);
-  };
+
+    // Hide from UI immediately
+    setHiddenIds((prev) => new Set(prev).add(id));
+    setDeleteId(null);
+
+    // Set timeout for actual delete
+    const timeout = setTimeout(() => {
+      deleteSessionMutation(id);
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      pendingDeleteRef.current = null;
+    }, 5000);
+
+    pendingDeleteRef.current = { id, timeout };
+
+    // Show undo toast
+    showToast("Session deleted", "undo", {
+      duration: 5000,
+      onUndo: () => {
+        if (pendingDeleteRef.current?.id === id) {
+          clearTimeout(pendingDeleteRef.current.timeout);
+          pendingDeleteRef.current = null;
+        }
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      },
+    });
+  }, [deleteSessionMutation, showToast]);
 
   const handleUpdateSession = async () => {
     if (!editingSession) return;
@@ -318,8 +356,8 @@ export default function GymPage() {
             <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this gym session.</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => handleDeleteSession(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
-                {deleting ? "Deleting..." : "Delete"}
+              <button type="button" onClick={() => handleDeleteSession(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+                Delete
               </button>
             </div>
           </div>

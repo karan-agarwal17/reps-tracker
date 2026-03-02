@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { useRuns } from "@/hooks/data";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
+import { useToast } from "@/components/Toast";
 
 type FilterPeriod = "week" | "month" | "year";
 type RunType = "indoor" | "outdoor";
@@ -35,14 +36,19 @@ export default function RunsPage() {
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
+  const { showToast } = useToast();
 
   const {
-    runs,
+    runs: rawRuns,
     isLoading: loading,
     addRun: addRunMutation,
     updateRun: updateRunMutation,
     deleteRun: deleteRunMutation,
   } = useRuns(filter);
+
+  const runs = rawRuns.filter((r) => !hiddenIds.has(r.id));
 
   const resetForm = () => {
     setNewRunDate(localDate);
@@ -68,21 +74,48 @@ export default function RunsPage() {
     } else {
       resetForm();
       setShowAddModal(false);
+      showToast("Run logged");
     }
     setAddingRun(false);
   };
 
-  const handleDeleteRun = async (id: string) => {
-    setDeleting(true);
-    const { error } = await deleteRunMutation(id);
-
-    if (error) {
-      setError(error.message);
-    } else {
-      setDeleteId(null);
+  const handleDeleteRun = useCallback((id: string) => {
+    if (pendingDeleteRef.current) {
+      clearTimeout(pendingDeleteRef.current.timeout);
+      const prevId = pendingDeleteRef.current.id;
+      deleteRunMutation(prevId);
     }
-    setDeleting(false);
-  };
+
+    setHiddenIds((prev) => new Set(prev).add(id));
+    setDeleteId(null);
+
+    const timeout = setTimeout(() => {
+      deleteRunMutation(id);
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      pendingDeleteRef.current = null;
+    }, 5000);
+
+    pendingDeleteRef.current = { id, timeout };
+
+    showToast("Run deleted", "undo", {
+      duration: 5000,
+      onUndo: () => {
+        if (pendingDeleteRef.current?.id === id) {
+          clearTimeout(pendingDeleteRef.current.timeout);
+          pendingDeleteRef.current = null;
+        }
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      },
+    });
+  }, [deleteRunMutation, showToast]);
 
   const handleUpdateRun = async () => {
     if (!editingRun) return;
@@ -446,8 +479,8 @@ export default function RunsPage() {
             <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this run.</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => handleDeleteRun(deleteId)} disabled={deleting} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
-                {deleting ? "Deleting..." : "Delete"}
+              <button type="button" onClick={() => handleDeleteRun(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+                Delete
               </button>
             </div>
           </div>

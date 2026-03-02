@@ -1,0 +1,97 @@
+"use client";
+
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
+
+type ToastType = "success" | "error" | "undo";
+
+interface ToastOptions {
+  duration?: number;
+  onUndo?: () => void;
+}
+
+interface ToastState {
+  message: string;
+  type: ToastType;
+  options: ToastOptions;
+  id: number;
+}
+
+interface ToastContextValue {
+  showToast: (message: string, type?: ToastType, options?: ToastOptions) => void;
+}
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+export function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error("useToast must be used within ToastProvider");
+  return ctx;
+}
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [visible, setVisible] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const idRef = useRef(0);
+
+  const dismiss = useCallback(() => {
+    setVisible(false);
+    setTimeout(() => setToast(null), 200);
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, type: ToastType = "success", options: ToastOptions = {}) => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+
+      const id = ++idRef.current;
+      setToast({ message, type, options, id });
+
+      // Trigger enter animation on next frame
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setVisible(true));
+      });
+
+      const duration = options.duration ?? (type === "undo" ? 5000 : 3000);
+      timerRef.current = setTimeout(dismiss, duration);
+    },
+    [dismiss]
+  );
+
+  const handleUndo = useCallback(() => {
+    if (toast?.options.onUndo) {
+      toast.options.onUndo();
+    }
+    if (timerRef.current) clearTimeout(timerRef.current);
+    dismiss();
+  }, [toast, dismiss]);
+
+  return (
+    <ToastContext.Provider value={{ showToast }}>
+      {children}
+      {toast && (
+        <div className="fixed bottom-24 left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none">
+          <div
+            className={`pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg transition-all duration-200 ${
+              visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+            } ${
+              toast.type === "error"
+                ? "bg-red-600 text-white"
+                : "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
+            }`}
+          >
+            <span className="text-sm font-medium">{toast.message}</span>
+            {toast.type === "undo" && toast.options.onUndo && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="ml-1 rounded-lg px-3 py-1 text-sm font-bold text-amber-400 hover:bg-white/10 dark:text-amber-600 dark:hover:bg-black/10 transition-colors"
+              >
+                Undo
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </ToastContext.Provider>
+  );
+}
