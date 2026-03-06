@@ -14,6 +14,7 @@ import type { Exercise, Goal, FitnessGoal } from "@/lib/supabase/types";
 import type { DayPlansArray, DayPlan } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE } from "@/lib/schemas";
 import { ProgressSkeleton } from "@/components/Skeleton";
+import HeatmapCalendar from "@/components/HeatmapCalendar";
 import { DayPicker, formatScheduledDays } from "@/components/DayPicker";
 import { WeeklyPlanEditor } from "@/components/WeeklyPlanEditor";
 
@@ -32,7 +33,7 @@ function getDayPlanDisplay(dayPlan: DayPlan): { color: string; label: string } {
 
 type TabView = "calendar" | "goals";
 type GoalsView = "list" | "gym" | "run" | "rep" | "rep-detail";
-type CalendarViewMode = "day" | "week" | "month";
+type CalendarViewMode = "day" | "week" | "month" | "year";
 
 type ExerciseProgress = Exercise & {
   weekReps: number;
@@ -1301,7 +1302,7 @@ export default function ProgressPage() {
           {/* View Mode Selector */}
           <div className="flex items-center justify-between">
             <div className="flex gap-1 rounded-lg bg-muted p-1">
-              {(["day", "week", "month"] as const).map((mode) => (
+              {(["day", "week", "month", "year"] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -1818,6 +1819,13 @@ export default function ProgressPage() {
                   </p>
                 </div>
               )}
+            </section>
+          )}
+
+          {calendarViewMode === "year" && (
+            <section className="rounded-2xl border border-border bg-card p-4">
+              <h3 className="mb-3 text-sm font-medium text-muted-foreground">Activity Heatmap</h3>
+              <HeatmapCalendar endDate={localDate} />
             </section>
           )}
         </>

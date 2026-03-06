@@ -104,7 +104,7 @@ export default function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-background">
+    <header className="sticky top-0 z-10 border-b border-white/10 bg-background/70 backdrop-blur-xl backdrop-saturate-[1.8]">
       <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
         <h1 className="text-lg font-semibold">Fitness Tracker</h1>
         <div className="relative" ref={menuRef}>

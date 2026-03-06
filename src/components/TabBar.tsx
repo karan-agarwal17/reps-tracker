@@ -74,7 +74,7 @@ export default function TabBar() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background pb-safe"
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-background/70 backdrop-blur-xl backdrop-saturate-[1.8] pb-safe"
       aria-label="Main navigation"
     >
       <div className="mx-auto flex max-w-lg items-center justify-around">

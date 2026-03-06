@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
 
-type ToastType = "success" | "error" | "undo";
+type ToastType = "success" | "error" | "undo" | "pr";
 
 interface ToastOptions {
   duration?: number;
@@ -85,9 +85,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             } ${
               toast.type === "error"
                 ? "bg-red-600 text-white"
+                : toast.type === "pr"
+                ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-amber-500/30"
                 : "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
             }`}
           >
+            {toast.type === "pr" && <span className="text-lg">🏆</span>}
             <span className="text-sm font-medium">{toast.message}</span>
             {toast.type === "undo" && toast.options.onUndo && (
               <button
