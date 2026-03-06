@@ -7,6 +7,8 @@ import { useRepsPage } from "@/hooks/data";
 import { ExerciseCardSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
 import { useToast } from "@/components/Toast";
+import { getHumanError } from "@/lib/errors";
+import { Modal } from "@/components/Modal";
 
 type FilterPeriod = "today" | "week" | "month" | "year";
 
@@ -43,7 +45,7 @@ export default function RepsPage() {
     setAddingExercise(true);
     const { error } = await addExerciseMutation(newExerciseName);
     if (error) {
-      setError(error.message);
+      setError(getHumanError(error));
     } else {
       setNewExerciseName("");
       setShowAddModal(false);
@@ -129,7 +131,7 @@ export default function RepsPage() {
         <button
           type="button"
           onClick={() => router.back()}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -274,14 +276,20 @@ export default function RepsPage() {
       {/* Exercise list */}
       <section>
         {exercises.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-8 text-center">
-            <p className="text-muted-foreground">No exercises yet.</p>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-500/10">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-blue-500">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
+              </svg>
+            </div>
+            <h3 className="mb-1 text-base font-semibold">No exercises yet</h3>
+            <p className="mb-4 text-sm text-muted-foreground">Add exercises to start tracking your reps.</p>
             <button
               type="button"
               onClick={() => setShowAddModal(true)}
-              className="mt-3 text-sm text-primary hover:underline"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Add your first exercise
+              Add Exercise
             </button>
           </div>
         ) : (
@@ -324,72 +332,59 @@ export default function RepsPage() {
       </section>
 
       {/* Add Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Add Exercise</h3>
-            <input
-              type="text"
-              value={newExerciseName}
-              onChange={(e) => setNewExerciseName(e.target.value)}
-              placeholder="Exercise name"
-              autoFocus
-              className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newExerciseName.trim()) handleAddExercise();
-              }}
-            />
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  setNewExerciseName("");
-                }}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleAddExercise}
-                disabled={!newExerciseName.trim() || addingExercise}
-                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {addingExercise ? "Adding..." : "Add"}
-              </button>
-            </div>
-          </div>
+      <Modal open={showAddModal} onClose={() => { setShowAddModal(false); setNewExerciseName(""); }} title="Add Exercise">
+        <input
+          type="text"
+          value={newExerciseName}
+          onChange={(e) => setNewExerciseName(e.target.value)}
+          placeholder="Exercise name"
+          autoFocus
+          className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && newExerciseName.trim()) handleAddExercise();
+          }}
+        />
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => { setShowAddModal(false); setNewExerciseName(""); }}
+            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleAddExercise}
+            disabled={!newExerciseName.trim() || addingExercise}
+            className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+          >
+            {addingExercise ? "Adding..." : "Add"}
+          </button>
         </div>
-      )}
+      </Modal>
 
       {/* Delete Modal */}
-      {deleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold">Delete Exercise?</h3>
-            <p className="mb-4 text-sm text-muted-foreground">
-              This will permanently delete this exercise and all its data.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleteId(null)}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeleteExercise(deleteId)}
-                className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
+      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Exercise?">
+        <p className="mb-4 text-sm text-muted-foreground">
+          This will permanently delete this exercise and all its data.
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => setDeleteId(null)}
+            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => deleteId && handleDeleteExercise(deleteId)}
+            className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white"
+          >
+            Delete
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

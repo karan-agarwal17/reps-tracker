@@ -7,6 +7,7 @@ import {
   syncPendingOperations,
   setupOfflineSyncListeners,
 } from "@/lib/offline/offlineSync";
+import { useToast } from "@/components/Toast";
 
 interface OfflineContextValue {
   isOffline: boolean;
@@ -29,6 +30,7 @@ export function useOffline() {
 }
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
+  const { showToast } = useToast();
   const [isOfflineState, setIsOfflineState] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -63,10 +65,13 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     const cleanup = setupOfflineSyncListeners((result) => {
       setLastSyncResult(result);
       setPendingCount(getPendingCount());
+      if (result.synced > 0) {
+        showToast(`Synced ${result.synced} change${result.synced !== 1 ? "s" : ""}`);
+      }
     });
 
     return cleanup;
-  }, []);
+  }, [showToast]);
 
   const syncNow = useCallback(async () => {
     if (isSyncing || !isOnline()) return;
@@ -76,7 +81,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     setLastSyncResult(result);
     setPendingCount(getPendingCount());
     setIsSyncing(false);
-  }, [isSyncing]);
+    if (result.synced > 0) {
+      showToast(`Synced ${result.synced} change${result.synced !== 1 ? "s" : ""}`);
+    }
+  }, [isSyncing, showToast]);
 
   return (
     <OfflineContext.Provider
@@ -91,7 +99,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Offline indicator banner */}
       {isOfflineState && (
-        <div className="fixed bottom-20 left-4 right-4 z-50 rounded-xl bg-amber-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
+        <div className="fixed bottom-[72px] left-4 right-4 z-50 rounded-xl bg-amber-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
           <div className="flex items-center justify-center gap-2">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -113,7 +121,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       )}
       {/* Pending sync indicator */}
       {!isOfflineState && pendingCount > 0 && (
-        <div className="fixed bottom-20 left-4 right-4 z-50 rounded-xl bg-blue-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
+        <div className="fixed bottom-[72px] left-4 right-4 z-50 rounded-xl bg-blue-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
           <div className="flex items-center justify-center gap-2">
             {isSyncing ? (
               <>

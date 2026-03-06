@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
 import { useExerciseDetail } from "@/hooks/data";
 import { Skeleton } from "@/components/Skeleton";
+import { getHumanError } from "@/lib/errors";
+import { hapticLight } from "@/lib/haptics";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -33,6 +35,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     isLoading,
     error: fetchError,
     updateReps,
+    refresh,
   } = useExerciseDetail(exerciseId, selectedYear);
 
   // Sync local state with SWR data when it changes
@@ -144,15 +147,24 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-12">
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {fetchError?.message || error || "Exercise not found"}
+          {getHumanError(fetchError || error)}
         </div>
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="text-sm text-primary hover:underline"
-        >
-          Go back
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => refresh()}
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="text-sm text-muted-foreground hover:underline"
+          >
+            Go back
+          </button>
+        </div>
       </div>
     );
   }
@@ -165,7 +177,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         <button
           type="button"
           onClick={() => router.back()}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label="Go back"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
@@ -240,7 +252,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
           <div className="flex items-center justify-center gap-6">
             <button
               type="button"
-              onClick={() => updateTodayReps(todayReps - 1)}
+              onClick={() => { hapticLight(); updateTodayReps(todayReps - 1); }}
               disabled={todayReps <= 0}
               className="flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-700 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-950 dark:text-red-300"
               aria-label="Decrease reps"
@@ -255,7 +267,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
             </div>
             <button
               type="button"
-              onClick={() => updateTodayReps(todayReps + 1)}
+              onClick={() => { hapticLight(); updateTodayReps(todayReps + 1); }}
               className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-700 transition-all active:scale-95 dark:bg-green-950 dark:text-green-300"
               aria-label="Increase reps"
             >

@@ -1,13 +1,17 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
-import { useFocusData, useWeeklyPlan } from "@/hooks/data";
+import { mutate } from "swr";
+import { useLocalDate, getWeekStartDate, getPreviousDay, getNextDay } from "@/hooks/useLocalDate";
+import { useFocusData, useWeeklyPlan, cacheKeys } from "@/hooks/data";
+import { exerciseService } from "@/lib/services";
 import { FocusSkeleton } from "@/components/Skeleton";
+import DateNavigator from "@/components/DateNavigator";
 import { StreakBadges } from "@/components/StreakBadges";
 import { WeeklyPlanEditor, WeeklyPlanDisplay } from "@/components/WeeklyPlanEditor";
 import { useAuth } from "@/hooks/useAuth";
+import { hapticLight, hapticSuccess, hapticHeavy } from "@/lib/haptics";
 import type { DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 
@@ -45,22 +49,6 @@ function getActivityIcon(item: PlanItem): string {
   return ACTIVITY_ICON_FALLBACK[name] || "⭐";
 }
 
-// Helper to get previous day
-function getPreviousDay(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() - 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-// Helper to get next day
-function getNextDay(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() + 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
 // Helper to get day of week
 function getDayOfWeek(dateStr: string): number {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -80,6 +68,67 @@ export default function FocusPage() {
 
   // Modal state
   const [showPlanEditor, setShowPlanEditor] = useState(false);
+
+  // Quick-add reps debounce timers
+  const quickRepsTimers = useRef<Record<string, NodeJS.Timeout>>({});
+
+  // Flush pending quick-reps saves on unmount
+  useEffect(() => {
+    return () => {
+      Object.values(quickRepsTimers.current).forEach(clearTimeout);
+    };
+  }, []);
+
+  const handleQuickReps = useCallback(
+    (exerciseId: string, currentReps: number, delta: number) => {
+      if (!user) return;
+      const newReps = Math.max(0, currentReps + delta);
+
+      // Optimistic update via SWR cache
+      refresh(
+        (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            exercises: current.exercises.map((e) =>
+              e.id === exerciseId ? { ...e, todayReps: newReps } : e
+            ),
+          };
+        },
+        false
+      );
+
+      // Clear existing timer for this exercise
+      if (quickRepsTimers.current[exerciseId]) {
+        clearTimeout(quickRepsTimers.current[exerciseId]);
+      }
+
+      // Debounced server save
+      quickRepsTimers.current[exerciseId] = setTimeout(async () => {
+        const result = await exerciseService.updateReps(user.id, {
+          exercise_id: exerciseId,
+          log_date: selectedDate,
+          reps: newReps,
+        });
+
+        if (result.error) {
+          // Revert on error
+          refresh();
+        } else {
+          // Invalidate exercise detail cache
+          mutate(
+            (key) =>
+              typeof key === "string" && key.startsWith(`exercise-detail-${user.id}-${exerciseId}`),
+            undefined,
+            { revalidate: true }
+          );
+        }
+
+        delete quickRepsTimers.current[exerciseId];
+      }, 300);
+    },
+    [user, selectedDate, refresh]
+  );
 
   // Get user's signup date (fallback to 2026-01-01 for safety)
   const userStartDate = user?.created_at?.split("T")[0] || "2026-01-01";
@@ -171,16 +220,17 @@ export default function FocusPage() {
   const hasWorkoutSchedule = workoutItemCount > 0;
   const hasAnyGoals = totalItems > 0;
 
-  // Format today's date
-  const formatDate = (dateString: string) => {
-    const [y, m, d] = dateString.split("-").map(Number);
-    const date = new Date(y, m - 1, d);
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-  };
+  const allComplete = !isFutureDate && totalItems > 0 && completedItems === totalItems;
+  const prevAllCompleteRef = useRef(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+
+  useEffect(() => {
+    if (allComplete && !prevAllCompleteRef.current && isToday) {
+      hapticHeavy();
+      setShowCelebration(true);
+    }
+    prevAllCompleteRef.current = allComplete;
+  }, [allComplete, isToday]);
 
   if (isLoading) {
     return <FocusSkeleton />;
@@ -191,50 +241,15 @@ export default function FocusPage() {
       {/* Header with Day Navigation */}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Focus</h1>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={goToPreviousDay}
-            disabled={!canGoPrev}
-            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              canGoPrev
-                ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-                : "text-muted-foreground/30 cursor-not-allowed"
-            }`}
-            aria-label="Previous day"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-            </svg>
-          </button>
-          <div className="text-center">
-            <p className="text-sm font-medium text-foreground">{formatDate(selectedDate)}</p>
-            {!isToday && (
-              <button
-                type="button"
-                onClick={goToToday}
-                className="text-xs text-primary hover:underline"
-              >
-                Go to today
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={goToNextDay}
-            disabled={!canGoNext}
-            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              canGoNext
-                ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-                : "text-muted-foreground/30 cursor-not-allowed"
-            }`}
-            aria-label="Next day"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-            </svg>
-          </button>
-        </div>
+        <DateNavigator
+          selectedDate={selectedDate}
+          onPrevious={goToPreviousDay}
+          onNext={goToNextDay}
+          onToday={goToToday}
+          canGoPrev={canGoPrev}
+          canGoNext={canGoNext}
+          isToday={isToday}
+        />
       </div>
 
       {/* Streak Badges - only show for today */}
@@ -261,7 +276,11 @@ export default function FocusPage() {
       {hasAnyGoals ? (
         <>
           {/* Progress Summary */}
-          <div className="rounded-xl border border-border bg-gradient-to-br from-primary/10 to-primary/5 p-4">
+          <div className={`rounded-xl border p-4 transition-colors duration-500 ${
+            allComplete
+              ? "border-green-500/20 bg-gradient-to-br from-green-500/15 to-green-500/5"
+              : "border-border bg-gradient-to-br from-primary/15 to-primary/5"
+          }`}>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">
@@ -283,8 +302,8 @@ export default function FocusPage() {
                   </p>
                 )}
               </div>
-              {!isFutureDate && completedItems === totalItems && totalItems > 0 && (
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-green-500/20">
+              {allComplete && (
+                <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-green-500/20 ${showCelebration ? "animate-goal-complete" : ""}`}>
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
@@ -324,7 +343,9 @@ export default function FocusPage() {
             {!isFutureDate && (
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-primary transition-all duration-300"
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    allComplete ? "bg-green-500" : "bg-primary"
+                  }`}
                   style={{
                     width: `${totalItems > 0 ? (completedItems / totalItems) * 100 : 0}%`,
                   }}
@@ -348,7 +369,7 @@ export default function FocusPage() {
                 <button
                   key={exercise.id}
                   onClick={() => router.push(`/log/reps/${exercise.id}`)}
-                  className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50 active:bg-accent"
+                  className="w-full rounded-xl border border-border bg-card p-4 text-left transition-all duration-100 hover:bg-accent/50 active:scale-[0.98] active:bg-accent"
                 >
                   <div className="flex items-center gap-3">
                     {/* Checkbox / Calendar icon */}
@@ -391,17 +412,44 @@ export default function FocusPage() {
                         >
                           {exercise.name}
                         </p>
-                        <p
-                          className={`text-sm tabular-nums ${
-                            isFutureDate
-                              ? "text-blue-500"
-                              : isComplete
-                              ? "text-green-600 dark:text-green-400"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          {isFutureDate ? `${exercise.dailyGoal} reps` : `${exercise.todayReps}/${exercise.dailyGoal} reps`}
-                        </p>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {!isFutureDate && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, -1); }}
+                              disabled={exercise.todayReps <= 0}
+                              className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 text-red-600 transition-all active:scale-95 disabled:opacity-30 dark:bg-red-950 dark:text-red-400"
+                              aria-label={`Decrease ${exercise.name} reps`}
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
+                              </svg>
+                            </button>
+                          )}
+                          <p
+                            className={`text-sm tabular-nums min-w-[4rem] text-center ${
+                              isFutureDate
+                                ? "text-blue-500"
+                                : isComplete
+                                ? "text-green-600 dark:text-green-400"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {isFutureDate ? `${exercise.dailyGoal} reps` : `${exercise.todayReps}/${exercise.dailyGoal}`}
+                          </p>
+                          {!isFutureDate && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, +1); }}
+                              className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 text-green-600 transition-all active:scale-95 dark:bg-green-950 dark:text-green-400"
+                              aria-label={`Increase ${exercise.name} reps`}
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {/* Progress bar - hide for future dates */}
                       {!isFutureDate && (
@@ -415,22 +463,6 @@ export default function FocusPage() {
                         </div>
                       )}
                     </div>
-
-                    {/* Arrow */}
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.5}
-                      stroke="currentColor"
-                      className="h-5 w-5 shrink-0 text-muted-foreground"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                      />
-                    </svg>
                   </div>
                 </button>
               );
@@ -440,7 +472,7 @@ export default function FocusPage() {
             {showGymItem && (
               <button
                 onClick={() => router.push("/log/gym")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50 active:bg-accent"
+                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-all duration-100 hover:bg-accent/50 active:scale-[0.98] active:bg-accent"
               >
                 <div className="flex items-center gap-3">
                   {/* Checkbox / Calendar icon */}
@@ -491,7 +523,7 @@ export default function FocusPage() {
                             <path
                               strokeLinecap="round"
                               strokeLinejoin="round"
-                              d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"
+                              d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5"
                             />
                           </svg>
                         </div>
@@ -551,7 +583,7 @@ export default function FocusPage() {
             {showRunItem && (
               <button
                 onClick={() => router.push("/log/runs")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50 active:bg-accent"
+                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-all duration-100 hover:bg-accent/50 active:scale-[0.98] active:bg-accent"
               >
                 <div className="flex items-center gap-3">
                   {/* Checkbox / Calendar icon */}
@@ -660,7 +692,7 @@ export default function FocusPage() {
             {showActivityItem && (
               <button
                 onClick={() => router.push("/log/activities")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50 active:bg-accent"
+                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-all duration-100 hover:bg-accent/50 active:scale-[0.98] active:bg-accent"
               >
                 <div className="flex items-center gap-3">
                   {/* Checkbox / Calendar icon */}

@@ -41,7 +41,7 @@ const tabs = [
         <path
           strokeLinecap="round"
           strokeLinejoin="round"
-          d="M12 4.5v15m7.5-7.5h-15"
+          d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"
         />
       </svg>
     ),
@@ -74,12 +74,12 @@ export default function TabBar() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 border-t border-border bg-background pb-safe"
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background pb-safe"
       aria-label="Main navigation"
     >
       <div className="mx-auto flex max-w-lg items-center justify-around">
         {tabs.map((tab) => {
-          const isActive = pathname === tab.href;
+          const isActive = pathname === tab.href || pathname.startsWith(tab.href + "/");
           return (
             <Link
               key={tab.href}

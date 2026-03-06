@@ -2,13 +2,13 @@
 
 import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
-import { useLocalDate } from "@/hooks/useLocalDate";
+import { useLocalDate, getPreviousDay, getNextDay } from "@/hooks/useLocalDate";
 import { useDashboardStats } from "@/hooks/data";
+import DateNavigator from "@/components/DateNavigator";
 
 type Period = "day" | "week" | "month";
 
-// Helper to format date string
-function formatDateString(dateStr: string) {
+function formatDateLong(dateStr: string) {
   const [year, month, day] = dateStr.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   return date.toLocaleDateString("en-US", {
@@ -16,22 +16,6 @@ function formatDateString(dateStr: string) {
     month: "long",
     day: "numeric",
   });
-}
-
-// Helper to get previous day
-function getPreviousDay(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() - 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-// Helper to get next day
-function getNextDay(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() + 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 const categories = [
@@ -45,7 +29,7 @@ const categories = [
     textColor: "text-blue-500",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
       </svg>
     ),
   },
@@ -59,7 +43,7 @@ const categories = [
     textColor: "text-purple-500",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5" />
       </svg>
     ),
   },
@@ -153,50 +137,17 @@ export default function LogDashboard() {
   return (
     <div className="space-y-5">
       {/* Date Header with Navigation */}
-      <div className="flex items-center justify-center gap-3">
-        {period === "day" && (
-          <button
-            type="button"
-            onClick={goToPreviousDay}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Previous day"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-            </svg>
-          </button>
-        )}
-        <div className="text-center">
-          <p className="text-lg font-medium text-foreground">
-            {period === "day" ? formatDateString(selectedDate) : formatDateString(localDate)}
-          </p>
-          {period === "day" && !isToday && (
-            <button
-              type="button"
-              onClick={() => setSelectedDate(localDate)}
-              className="text-xs text-primary hover:underline"
-            >
-              Jump to today
-            </button>
-          )}
-        </div>
-        {period === "day" && (
-          <button
-            type="button"
-            onClick={goToNextDay}
-            disabled={!canGoForward}
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-              canGoForward
-                ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-                : "text-muted-foreground/30 cursor-not-allowed"
-            }`}
-            aria-label="Next day"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-            </svg>
-          </button>
-        )}
+      <div className="flex justify-center">
+        <DateNavigator
+          selectedDate={period === "day" ? selectedDate : localDate}
+          onPrevious={goToPreviousDay}
+          onNext={goToNextDay}
+          onToday={() => setSelectedDate(localDate)}
+          canGoPrev={period === "day"}
+          canGoNext={period === "day" && canGoForward}
+          isToday={isToday || period !== "day"}
+          formatDate={formatDateLong}
+        />
       </div>
 
       {/* Period Selector */}
@@ -220,12 +171,12 @@ export default function LogDashboard() {
       {/* Overview Stats */}
       {loading ? (
         <section className="rounded-2xl border border-border bg-card p-5">
-          <div className="mb-4 h-5 w-32 animate-pulse rounded bg-muted" />
+          <div className="mb-4 h-5 w-32 skeleton-shimmer rounded" />
           <div className="grid grid-cols-4 gap-3">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="text-center">
-                <div className="mx-auto mb-2 h-8 w-12 animate-pulse rounded bg-muted" />
-                <div className="mx-auto h-3 w-10 animate-pulse rounded bg-muted" />
+                <div className="mx-auto mb-2 h-8 w-12 skeleton-shimmer rounded" />
+                <div className="mx-auto h-3 w-10 skeleton-shimmer rounded" />
               </div>
             ))}
           </div>
@@ -234,7 +185,7 @@ export default function LogDashboard() {
         <section className="rounded-2xl border border-border bg-card p-5">
           <h3 className="mb-4 text-sm font-medium text-muted-foreground">
             {period === "day"
-              ? (isToday ? "Today's" : formatDateString(selectedDate).split(",")[0] + "'s")
+              ? (isToday ? "Today's" : formatDateLong(selectedDate).split(",")[0] + "'s")
               : periodLabels[period]} Overview
           </h3>
           <div className="grid grid-cols-4 gap-3">
@@ -267,13 +218,16 @@ export default function LogDashboard() {
           <Link
             key={category.id}
             href={category.href}
-            className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-lg active:scale-[0.98]"
+            className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all duration-100 hover:border-primary/50 hover:shadow-lg active:scale-[0.98]"
           >
+            {/* Colored top stripe */}
+            <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${category.color}`} />
+
             {/* Background gradient on hover */}
             <div className={`absolute inset-0 bg-gradient-to-br ${category.color} opacity-0 transition-opacity group-hover:opacity-5`} />
 
             {/* Icon */}
-            <div className={`mb-2 inline-flex rounded-xl ${category.bgColor} p-2.5 ${category.textColor}`}>
+            <div className={`mb-2 inline-flex rounded-xl ${category.bgColor} p-3 ${category.textColor}`}>
               {category.icon}
             </div>
 
@@ -282,12 +236,12 @@ export default function LogDashboard() {
 
             {/* Stats */}
             {!loading && stats && (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">
                 {getStatText(category.id)}
               </p>
             )}
             {loading && (
-              <div className="mt-1 h-3 w-16 animate-pulse rounded bg-muted" />
+              <div className="mt-1 h-3 w-16 skeleton-shimmer rounded" />
             )}
 
             {/* Arrow */}

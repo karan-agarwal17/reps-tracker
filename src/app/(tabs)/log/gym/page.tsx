@@ -7,6 +7,8 @@ import { useGymSessions } from "@/hooks/data";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
 import { useToast } from "@/components/Toast";
+import { getHumanError } from "@/lib/errors";
+import { Modal } from "@/components/Modal";
 
 type FilterPeriod = "week" | "month" | "year";
 
@@ -52,7 +54,7 @@ export default function GymPage() {
     const { error } = await addSessionMutation(newSessionDate, newSessionNotes);
 
     if (error) {
-      setError(error.message);
+      setError(getHumanError(error));
     } else {
       setNewSessionDate(localDate);
       setNewSessionNotes("");
@@ -112,7 +114,7 @@ export default function GymPage() {
     const { error } = await updateSessionMutation(editingSession.id, editingSession.date, editingSession.notes);
 
     if (error) {
-      setError(error.message);
+      setError(getHumanError(error));
     } else {
       setEditingSession(null);
     }
@@ -146,7 +148,7 @@ export default function GymPage() {
         <button
           type="button"
           onClick={() => router.back()}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -208,17 +210,20 @@ export default function GymPage() {
       {/* Session list */}
       <section>
         {sessions.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-8 text-center">
-            <p className="text-muted-foreground">No gym sessions logged yet.</p>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-purple-500/10">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-purple-500">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5" />
+              </svg>
+            </div>
+            <h3 className="mb-1 text-base font-semibold">No gym sessions yet</h3>
+            <p className="mb-4 text-sm text-muted-foreground">Log your workouts to track progress.</p>
             <button
               type="button"
-              onClick={() => {
-                setNewSessionDate(localDate);
-                setShowAddModal(true);
-              }}
-              className="mt-3 text-sm text-primary hover:underline"
+              onClick={() => { setNewSessionDate(localDate); setShowAddModal(true); }}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Log your first workout
+              Log Workout
             </button>
           </div>
         ) : (
@@ -254,59 +259,50 @@ export default function GymPage() {
       </section>
 
       {/* Add Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Log Gym Session</h3>
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
-              <input
-                type="date"
-                value={newSessionDate}
-                onChange={(e) => setNewSessionDate(e.target.value)}
-                max={localDate}
-                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
-              <textarea
-                value={newSessionNotes}
-                onChange={(e) => setNewSessionNotes(e.target.value)}
-                placeholder="What did you work on?"
-                rows={3}
-                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  setNewSessionNotes("");
-                }}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleAddSession}
-                disabled={!newSessionDate || addingSession}
-                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {addingSession ? "Saving..." : "Log Session"}
-              </button>
-            </div>
-          </div>
+      <Modal open={showAddModal} onClose={() => { setShowAddModal(false); setNewSessionNotes(""); }} title="Log Gym Session">
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
+          <input
+            type="date"
+            value={newSessionDate}
+            onChange={(e) => setNewSessionDate(e.target.value)}
+            max={localDate}
+            className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          />
         </div>
-      )}
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
+          <textarea
+            value={newSessionNotes}
+            onChange={(e) => setNewSessionNotes(e.target.value)}
+            placeholder="What did you work on?"
+            rows={3}
+            className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => { setShowAddModal(false); setNewSessionNotes(""); }}
+            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleAddSession}
+            disabled={!newSessionDate || addingSession}
+            className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+          >
+            {addingSession ? "Saving..." : "Log Session"}
+          </button>
+        </div>
+      </Modal>
 
       {/* Edit Modal */}
-      {editingSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Edit Session</h3>
+      <Modal open={!!editingSession} onClose={() => setEditingSession(null)} title="Edit Session">
+        {editingSession && (
+          <>
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
               <input
@@ -344,25 +340,20 @@ export default function GymPage() {
                 {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {/* Delete Modal */}
-      {deleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold">Delete Session?</h3>
-            <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this gym session.</p>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => handleDeleteSession(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
-                Delete
-              </button>
-            </div>
-          </div>
+      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Session?">
+        <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this gym session.</p>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={() => deleteId && handleDeleteSession(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+            Delete
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

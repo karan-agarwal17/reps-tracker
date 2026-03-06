@@ -7,6 +7,8 @@ import { useRuns } from "@/hooks/data";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
 import { useToast } from "@/components/Toast";
+import { getHumanError } from "@/lib/errors";
+import { Modal } from "@/components/Modal";
 
 type FilterPeriod = "week" | "month" | "year";
 type RunType = "indoor" | "outdoor";
@@ -70,7 +72,7 @@ export default function RunsPage() {
     const { error } = await addRunMutation(newRunDate, newRunType, distance, newRunNotes);
 
     if (error) {
-      setError(error.message);
+      setError(getHumanError(error));
     } else {
       resetForm();
       setShowAddModal(false);
@@ -130,7 +132,7 @@ export default function RunsPage() {
     const { error } = await updateRunMutation(editingRun.id, editingRun.date, editingRun.type, distance, editingRun.notes);
 
     if (error) {
-      setError(error.message);
+      setError(getHumanError(error));
     } else {
       setEditingRun(null);
     }
@@ -168,7 +170,7 @@ export default function RunsPage() {
         <button
           type="button"
           onClick={() => router.back()}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -232,17 +234,20 @@ export default function RunsPage() {
       {/* Run list */}
       <section>
         {runs.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-8 text-center">
-            <p className="text-muted-foreground">No runs logged yet.</p>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-green-500/10">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-green-500">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.59 14.37a6 6 0 0 1-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 0 0 6.16-12.12A14.98 14.98 0 0 0 9.631 8.41m5.96 5.96a14.926 14.926 0 0 1-5.841 2.58m-.119-8.54a6 6 0 0 0-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 0 0-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 0 1-2.448-2.448 14.9 14.9 0 0 1 .06-.312m-2.24 2.39a4.493 4.493 0 0 0-1.757 4.306 4.493 4.493 0 0 0 4.306-1.758M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
+              </svg>
+            </div>
+            <h3 className="mb-1 text-base font-semibold">No runs yet</h3>
+            <p className="mb-4 text-sm text-muted-foreground">Start logging your runs to track distance.</p>
             <button
               type="button"
-              onClick={() => {
-                resetForm();
-                setShowAddModal(true);
-              }}
-              className="mt-3 text-sm text-primary hover:underline"
+              onClick={() => { resetForm(); setShowAddModal(true); }}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Log your first run
+              Log Run
             </button>
           </div>
         ) : (
@@ -287,105 +292,90 @@ export default function RunsPage() {
       </section>
 
       {/* Add Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Log Run</h3>
-
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
-              <input
-                type="date"
-                value={newRunDate}
-                onChange={(e) => setNewRunDate(e.target.value)}
-                max={localDate}
-                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Type</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewRunType("outdoor")}
-                  className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
-                    newRunType === "outdoor"
-                      ? "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  Outdoor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewRunType("indoor")}
-                  className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
-                    newRunType === "indoor"
-                      ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  Indoor
-                </button>
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Distance (miles)</label>
-              <input
-                type="number"
-                value={newRunDistance}
-                onChange={(e) => setNewRunDistance(e.target.value)}
-                placeholder="0.0"
-                step="0.1"
-                min="0"
-                inputMode="decimal"
-                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
-              <textarea
-                value={newRunNotes}
-                onChange={(e) => setNewRunNotes(e.target.value)}
-                placeholder="How was your run?"
-                rows={2}
-                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  resetForm();
-                }}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleAddRun}
-                disabled={!newRunDate || !newRunDistance || addingRun}
-                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {addingRun ? "Saving..." : "Log Run"}
-              </button>
-            </div>
+      <Modal open={showAddModal} onClose={() => { setShowAddModal(false); resetForm(); }} title="Log Run">
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
+          <input
+            type="date"
+            value={newRunDate}
+            onChange={(e) => setNewRunDate(e.target.value)}
+            max={localDate}
+            className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Type</label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setNewRunType("outdoor")}
+              className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
+                newRunType === "outdoor"
+                  ? "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
+                  : "border-border hover:bg-muted"
+              }`}
+            >
+              Outdoor
+            </button>
+            <button
+              type="button"
+              onClick={() => setNewRunType("indoor")}
+              className={`flex-1 rounded-xl border py-3 font-medium transition-colors ${
+                newRunType === "indoor"
+                  ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                  : "border-border hover:bg-muted"
+              }`}
+            >
+              Indoor
+            </button>
           </div>
         </div>
-      )}
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Distance (miles)</label>
+          <input
+            type="number"
+            value={newRunDistance}
+            onChange={(e) => setNewRunDistance(e.target.value)}
+            placeholder="0.0"
+            step="0.1"
+            min="0"
+            inputMode="decimal"
+            className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="mb-4">
+          <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
+          <textarea
+            value={newRunNotes}
+            onChange={(e) => setNewRunNotes(e.target.value)}
+            placeholder="How was your run?"
+            rows={2}
+            className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => { setShowAddModal(false); resetForm(); }}
+            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleAddRun}
+            disabled={!newRunDate || !newRunDistance || addingRun}
+            className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+          >
+            {addingRun ? "Saving..." : "Log Run"}
+          </button>
+        </div>
+      </Modal>
 
       {/* Edit Modal */}
-      {editingRun && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Edit Run</h3>
-
+      <Modal open={!!editingRun} onClose={() => setEditingRun(null)} title="Edit Run">
+        {editingRun && (
+          <>
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
               <input
@@ -396,7 +386,6 @@ export default function RunsPage() {
                 className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
-
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Type</label>
               <div className="flex gap-2">
@@ -424,7 +413,6 @@ export default function RunsPage() {
                 </button>
               </div>
             </div>
-
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Distance (miles)</label>
               <input
@@ -438,7 +426,6 @@ export default function RunsPage() {
                 className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
-
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
               <textarea
@@ -449,7 +436,6 @@ export default function RunsPage() {
                 className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
-
             <div className="flex gap-3">
               <button
                 type="button"
@@ -467,25 +453,20 @@ export default function RunsPage() {
                 {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {/* Delete Modal */}
-      {deleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold">Delete Run?</h3>
-            <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this run.</p>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => handleDeleteRun(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
-                Delete
-              </button>
-            </div>
-          </div>
+      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Run?">
+        <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this run.</p>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={() => deleteId && handleDeleteRun(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+            Delete
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

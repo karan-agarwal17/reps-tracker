@@ -7,6 +7,7 @@ type ToastType = "success" | "error" | "undo";
 interface ToastOptions {
   duration?: number;
   onUndo?: () => void;
+  onRetry?: () => void;
 }
 
 interface ToastState {
@@ -65,11 +66,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     dismiss();
   }, [toast, dismiss]);
 
+  const handleRetry = useCallback(() => {
+    if (toast?.options.onRetry) {
+      toast.options.onRetry();
+    }
+    if (timerRef.current) clearTimeout(timerRef.current);
+    dismiss();
+  }, [toast, dismiss]);
+
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toast && (
-        <div className="fixed bottom-24 left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none">
+        <div className="fixed bottom-[120px] left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none">
           <div
             className={`pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg transition-all duration-200 ${
               visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
@@ -87,6 +96,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 className="ml-1 rounded-lg px-3 py-1 text-sm font-bold text-amber-400 hover:bg-white/10 dark:text-amber-600 dark:hover:bg-black/10 transition-colors"
               >
                 Undo
+              </button>
+            )}
+            {toast.type === "error" && toast.options.onRetry && (
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="ml-1 rounded-lg px-3 py-1 text-sm font-bold text-red-200 hover:bg-white/10 transition-colors"
+              >
+                Retry
               </button>
             )}
           </div>

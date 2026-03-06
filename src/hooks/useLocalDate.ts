@@ -62,6 +62,26 @@ export function getDaysLeftInYear(dateString: string): number {
 }
 
 /**
+ * Get the previous day in YYYY-MM-DD format.
+ */
+export function getPreviousDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Get the next day in YYYY-MM-DD format.
+ */
+export function getNextDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
  * Get the start of the current week (Monday) in YYYY-MM-DD format.
  */
 export function getWeekStartDate(dateString: string): string {

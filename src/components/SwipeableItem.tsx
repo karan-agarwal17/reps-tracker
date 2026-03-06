@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, ReactNode } from "react";
+import { hapticMedium } from "@/lib/haptics";
 
 type SwipeableItemProps = {
   children: ReactNode;
@@ -14,6 +15,8 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
   const startXRef = useRef(0);
   const currentXRef = useRef(0);
   const isDraggingRef = useRef(false);
+  const pointerTypeRef = useRef<string>("");
+  const didCrossThresholdRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const DELETE_THRESHOLD = 80; // Width of delete button
@@ -23,6 +26,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
     startXRef.current = e.touches[0].clientX;
     currentXRef.current = translateX;
     isDraggingRef.current = true;
+    didCrossThresholdRef.current = false;
   }, [translateX]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
@@ -35,6 +39,12 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
     // Limit the swipe range
     newTranslate = Math.max(-DELETE_THRESHOLD, Math.min(0, newTranslate));
 
+    // Haptic when crossing threshold
+    if (!didCrossThresholdRef.current && newTranslate < -SNAP_THRESHOLD) {
+      didCrossThresholdRef.current = true;
+      hapticMedium();
+    }
+
     setTranslateX(newTranslate);
   }, []);
 
@@ -42,6 +52,45 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
     isDraggingRef.current = false;
 
     // Snap to open or closed position
+    if (translateX < -SNAP_THRESHOLD) {
+      setTranslateX(-DELETE_THRESHOLD);
+      setIsOpen(true);
+    } else {
+      setTranslateX(0);
+      setIsOpen(false);
+    }
+  }, [translateX]);
+
+  // Pointer events for trackpad/mouse support
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    // Skip touch events — handled by touch handlers above
+    if (e.pointerType === "touch") return;
+    pointerTypeRef.current = e.pointerType;
+    startXRef.current = e.clientX;
+    currentXRef.current = translateX;
+    isDraggingRef.current = true;
+    didCrossThresholdRef.current = false;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }, [translateX]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (!isDraggingRef.current || e.pointerType === "touch") return;
+
+    const diff = e.clientX - startXRef.current;
+    let newTranslate = currentXRef.current + diff;
+    newTranslate = Math.max(-DELETE_THRESHOLD, Math.min(0, newTranslate));
+
+    if (!didCrossThresholdRef.current && newTranslate < -SNAP_THRESHOLD) {
+      didCrossThresholdRef.current = true;
+    }
+
+    setTranslateX(newTranslate);
+  }, []);
+
+  const handlePointerUp = useCallback((e: React.PointerEvent) => {
+    if (e.pointerType === "touch") return;
+    isDraggingRef.current = false;
+
     if (translateX < -SNAP_THRESHOLD) {
       setTranslateX(-DELETE_THRESHOLD);
       setIsOpen(true);
@@ -99,6 +148,9 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
       >
         {children}
       </div>

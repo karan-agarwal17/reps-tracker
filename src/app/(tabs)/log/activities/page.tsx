@@ -9,6 +9,8 @@ import type { Activity, ActivityType } from "@/lib/supabase/types";
 import { ListPageSkeleton } from "@/components/Skeleton";
 import { SwipeableItem } from "@/components/SwipeableItem";
 import { useToast } from "@/components/Toast";
+import { getHumanError } from "@/lib/errors";
+import { Modal } from "@/components/Modal";
 
 type FilterPeriod = "week" | "month" | "year";
 type SortBy = "date" | "recently_added";
@@ -176,7 +178,7 @@ export default function ActivitiesPage() {
       if (fetchError) throw fetchError;
       setActivities(data || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch activities");
+      setError(getHumanError(err));
     }
   }, [user, getDateRange]);
 
@@ -284,7 +286,7 @@ export default function ActivitiesPage() {
       setShowAddModal(false);
       showToast("Activity logged");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add activity");
+      setError(getHumanError(err));
     }
     setAddingActivity(false);
   };
@@ -312,7 +314,7 @@ export default function ActivitiesPage() {
         if (deleteError) throw deleteError;
         setActivities((prev) => prev.filter((a) => a.id !== id));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to delete activity");
+        setError(getHumanError(err));
       }
       setHiddenIds((prev) => {
         const next = new Set(prev);
@@ -361,7 +363,7 @@ export default function ActivitiesPage() {
       setNewTypeName("");
       setShowAddTypeModal(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add activity type");
+      setError(getHumanError(err));
     }
     setAddingType(false);
   };
@@ -382,7 +384,7 @@ export default function ActivitiesPage() {
       setActivityTypes((prev) => prev.filter((t) => t.id !== id));
       setDeleteTypeId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete activity type");
+      setError(getHumanError(err));
     }
     setDeletingType(false);
   };
@@ -421,7 +423,7 @@ export default function ActivitiesPage() {
       );
       setEditingActivity(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update activity");
+      setError(getHumanError(err));
     }
     setSaving(false);
   };
@@ -500,7 +502,7 @@ export default function ActivitiesPage() {
         <button
           type="button"
           onClick={() => router.back()}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -609,9 +611,17 @@ export default function ActivitiesPage() {
       {/* Activity list */}
       <section>
         {filteredActivities.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-8 text-center">
-            <p className="text-muted-foreground">
-              {activities.length === 0 ? "No activities logged yet." : "No activities match your filter."}
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-orange-500/10">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-orange-500">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+              </svg>
+            </div>
+            <h3 className="mb-1 text-base font-semibold">
+              {activities.length === 0 ? "No activities yet" : "No matching activities"}
+            </h3>
+            <p className="mb-4 text-sm text-muted-foreground">
+              {activities.length === 0 ? "Log sports, hikes, and other activities." : "Try adjusting your filters."}
             </p>
             {activities.length === 0 && (
               <button
@@ -623,9 +633,9 @@ export default function ActivitiesPage() {
                   }
                   setShowAddModal(true);
                 }}
-                className="mt-3 text-sm text-primary hover:underline"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
-                Log your first activity
+                Log Activity
               </button>
             )}
           </div>
@@ -673,10 +683,7 @@ export default function ActivitiesPage() {
       </section>
 
       {/* Add Activity Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Log Activity</h3>
+      <Modal open={showAddModal} onClose={() => { setShowAddModal(false); resetForm(); }} title="Log Activity">
 
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
@@ -829,10 +836,7 @@ export default function ActivitiesPage() {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  resetForm();
-                }}
+                onClick={() => { setShowAddModal(false); resetForm(); }}
                 className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
               >
                 Cancel
@@ -846,15 +850,12 @@ export default function ActivitiesPage() {
                 {addingActivity ? "Saving..." : "Log Activity"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Edit Activity Modal */}
-      {editingActivity && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Edit Activity</h3>
+      <Modal open={!!editingActivity} onClose={() => setEditingActivity(null)} title="Edit Activity">
+        {editingActivity && (
+          <>
 
             <div className="mb-4">
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
@@ -1024,132 +1025,96 @@ export default function ActivitiesPage() {
                 {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {/* Manage Types Modal */}
-      {showManageTypes && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold">Manage Activity Types</h3>
+      <Modal open={showManageTypes} onClose={() => setShowManageTypes(false)} title="Manage Activity Types">
+        <div className="mb-4 space-y-2">
+          {activityTypes.map((type) => (
+            <div
+              key={type.id}
+              className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3"
+            >
+              <span className="font-medium">{type.name}</span>
               <button
                 type="button"
-                onClick={() => setShowManageTypes(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={() => setDeleteTypeId(type.id)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
                 </svg>
               </button>
             </div>
-
-            <div className="mb-4 space-y-2">
-              {activityTypes.map((type) => (
-                <div
-                  key={type.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3"
-                >
-                  <span className="font-medium">{type.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTypeId(type.id)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                    </svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAddTypeModal(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              Add Activity Type
-            </button>
-          </div>
+          ))}
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setShowAddTypeModal(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          Add Activity Type
+        </button>
+      </Modal>
 
       {/* Add Type Modal */}
-      {showAddTypeModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold">Add Activity Type</h3>
-            <input
-              type="text"
-              value={newTypeName}
-              onChange={(e) => setNewTypeName(e.target.value)}
-              placeholder="Activity name"
-              autoFocus
-              className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newTypeName.trim()) addActivityType();
-              }}
-            />
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddTypeModal(false);
-                  setNewTypeName("");
-                }}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={addActivityType}
-                disabled={!newTypeName.trim() || addingType}
-                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {addingType ? "Adding..." : "Add"}
-              </button>
-            </div>
-          </div>
+      <Modal open={showAddTypeModal} onClose={() => { setShowAddTypeModal(false); setNewTypeName(""); }} title="Add Activity Type">
+        <input
+          type="text"
+          value={newTypeName}
+          onChange={(e) => setNewTypeName(e.target.value)}
+          placeholder="Activity name"
+          autoFocus
+          className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && newTypeName.trim()) addActivityType();
+          }}
+        />
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => { setShowAddTypeModal(false); setNewTypeName(""); }}
+            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={addActivityType}
+            disabled={!newTypeName.trim() || addingType}
+            className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
+          >
+            {addingType ? "Adding..." : "Add"}
+          </button>
         </div>
-      )}
+      </Modal>
 
       {/* Delete Activity Modal */}
-      {deleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold">Delete Activity?</h3>
-            <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this activity.</p>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => deleteActivity(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
-                Delete
-              </button>
-            </div>
-          </div>
+      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Activity?">
+        <p className="mb-4 text-sm text-muted-foreground">This will permanently delete this activity.</p>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setDeleteId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={() => deleteId && deleteActivity(deleteId)} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white">
+            Delete
+          </button>
         </div>
-      )}
+      </Modal>
 
       {/* Delete Type Modal */}
-      {deleteTypeId && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold">Delete Activity Type?</h3>
-            <p className="mb-4 text-sm text-muted-foreground">This will remove this activity type from your list.</p>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteTypeId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
-              <button type="button" onClick={() => deleteActivityType(deleteTypeId)} disabled={deletingType} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
-                {deletingType ? "Deleting..." : "Delete"}
-              </button>
-            </div>
-          </div>
+      <Modal open={!!deleteTypeId} onClose={() => setDeleteTypeId(null)} title="Delete Activity Type?">
+        <p className="mb-4 text-sm text-muted-foreground">This will remove this activity type from your list.</p>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setDeleteTypeId(null)} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={() => deleteTypeId && deleteActivityType(deleteTypeId)} disabled={deletingType} className="flex-1 rounded-xl bg-red-500 py-3 font-medium text-white disabled:opacity-50">
+            {deletingType ? "Deleting..." : "Delete"}
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
