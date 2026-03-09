@@ -224,7 +224,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
               type="button"
               onClick={() => { hapticLight(); updateTodayReps(todayReps - 1); }}
               disabled={todayReps <= 0}
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-700 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-950 dark:text-red-300"
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-700 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-950 dark:text-red-300 sm:h-16 sm:w-16"
               aria-label="Decrease reps"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-8 w-8">
@@ -243,7 +243,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
             <button
               type="button"
               onClick={() => { hapticLight(); updateTodayReps(todayReps + 1); }}
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-700 transition-all active:scale-95 dark:bg-green-950 dark:text-green-300"
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700 transition-all active:scale-95 dark:bg-green-950 dark:text-green-300 sm:h-16 sm:w-16"
               aria-label="Increase reps"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-8 w-8">

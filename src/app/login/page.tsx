@@ -41,7 +41,7 @@ export default function LoginPage() {
 
   if (loading || isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="flex min-h-screen items-center justify-center bg-background p-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-sm space-y-4">
           <div className="h-12 w-full animate-pulse rounded-lg bg-muted" />
           <div className="h-48 w-full animate-pulse rounded-xl bg-muted" />
@@ -53,7 +53,7 @@ export default function LoginPage() {
   // Show success message after signup
   if (signUpSuccess) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-sm space-y-6 text-center">
           {/* Success Icon */}
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-950">
@@ -121,7 +121,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="w-full max-w-sm space-y-8">
         {/* Logo/Brand */}
         <div className="text-center">

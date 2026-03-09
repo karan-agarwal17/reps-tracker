@@ -112,7 +112,7 @@ export function ScheduleEditor({
                   }
                 }}
                 disabled={saving}
-                className={`h-10 w-10 rounded-full text-sm font-semibold transition-all ${
+                className={`h-10 flex-1 min-w-0 rounded-full text-sm font-semibold transition-all ${
                   daysPerWeekNum === num
                     ? isGym
                       ? "bg-purple-500 text-white shadow-sm"

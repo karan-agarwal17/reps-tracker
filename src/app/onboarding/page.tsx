@@ -239,26 +239,32 @@ export default function OnboardingPage() {
         }
       }
 
-      // Create fitness goals
-      await supabase.from("fitness_goals").upsert(
-        [
-          {
-            user_id: user.id,
-            goal_type: "gym" as const,
-            period: "weekly" as const,
-            target_days: gymGoal,
-            year: currentYear,
-          },
-          {
-            user_id: user.id,
-            goal_type: "run" as const,
-            period: "weekly" as const,
-            target_days: runGoal,
-            year: currentYear,
-          },
-        ],
-        { onConflict: "user_id,goal_type,period,year" }
-      );
+      // Create fitness goals (only for non-zero values)
+      const fitnessGoals = [];
+      if (gymGoal > 0) {
+        fitnessGoals.push({
+          user_id: user.id,
+          goal_type: "gym" as const,
+          period: "weekly" as const,
+          target_days: gymGoal,
+          year: currentYear,
+        });
+      }
+      if (runGoal > 0) {
+        fitnessGoals.push({
+          user_id: user.id,
+          goal_type: "run" as const,
+          period: "weekly" as const,
+          target_days: runGoal,
+          year: currentYear,
+        });
+      }
+      if (fitnessGoals.length > 0) {
+        await supabase.from("fitness_goals").upsert(
+          fitnessGoals,
+          { onConflict: "user_id,goal_type,period,year" }
+        );
+      }
 
       // Mark onboarding as complete
       await supabase.from("user_profiles").upsert(
@@ -293,7 +299,7 @@ export default function OnboardingPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="flex min-h-screen items-center justify-center bg-background p-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-md space-y-4">
           <div className="h-12 w-full animate-pulse rounded-lg bg-muted" />
           <div className="h-64 w-full animate-pulse rounded-xl bg-muted" />
@@ -305,7 +311,7 @@ export default function OnboardingPage() {
   // Completion screen
   if (step === "complete") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-md space-y-6 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-950">
             <svg
@@ -352,13 +358,13 @@ export default function OnboardingPage() {
               <p>
                 Gym goal:{" "}
                 <span className="font-medium text-foreground">
-                  {gymGoal}x per week
+                  {gymGoal > 0 ? `${gymGoal}x per week` : "None"}
                 </span>
               </p>
               <p>
                 Running goal:{" "}
                 <span className="font-medium text-foreground">
-                  {runGoal}x per week
+                  {runGoal > 0 ? `${runGoal}x per week` : "None"}
                 </span>
               </p>
             </div>
@@ -377,7 +383,7 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background px-4 py-8">
+    <div className="flex min-h-screen flex-col bg-background px-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto w-full max-w-md">
         {/* Progress indicator */}
         <div className="mb-8">
@@ -788,7 +794,7 @@ export default function OnboardingPage() {
               <div className="flex items-center gap-4">
                 <button
                   type="button"
-                  onClick={() => setGymGoal(Math.max(1, gymGoal - 1))}
+                  onClick={() => setGymGoal(Math.max(0, gymGoal - 1))}
                   className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-muted transition-colors hover:bg-muted/80"
                 >
                   <svg
@@ -807,10 +813,16 @@ export default function OnboardingPage() {
                   </svg>
                 </button>
                 <div className="flex-1 text-center">
-                  <span className="text-3xl font-bold">{gymGoal}</span>
-                  <span className="ml-2 text-muted-foreground">
-                    day{gymGoal !== 1 ? "s" : ""}
-                  </span>
+                  {gymGoal === 0 ? (
+                    <span className="text-3xl font-bold text-muted-foreground">None</span>
+                  ) : (
+                    <>
+                      <span className="text-3xl font-bold">{gymGoal}</span>
+                      <span className="ml-2 text-muted-foreground">
+                        day{gymGoal !== 1 ? "s" : ""}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -864,7 +876,7 @@ export default function OnboardingPage() {
               <div className="flex items-center gap-4">
                 <button
                   type="button"
-                  onClick={() => setRunGoal(Math.max(1, runGoal - 1))}
+                  onClick={() => setRunGoal(Math.max(0, runGoal - 1))}
                   className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-muted transition-colors hover:bg-muted/80"
                 >
                   <svg
@@ -883,10 +895,16 @@ export default function OnboardingPage() {
                   </svg>
                 </button>
                 <div className="flex-1 text-center">
-                  <span className="text-3xl font-bold">{runGoal}</span>
-                  <span className="ml-2 text-muted-foreground">
-                    day{runGoal !== 1 ? "s" : ""}
-                  </span>
+                  {runGoal === 0 ? (
+                    <span className="text-3xl font-bold text-muted-foreground">None</span>
+                  ) : (
+                    <>
+                      <span className="text-3xl font-bold">{runGoal}</span>
+                      <span className="ml-2 text-muted-foreground">
+                        day{runGoal !== 1 ? "s" : ""}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <button
                   type="button"

@@ -212,28 +212,22 @@ export default function FocusPage() {
     (e) => e.dailyGoal > 0 && e.todayReps >= e.dailyGoal
   ).length;
 
-  // Count items based on day plan (includes both scheduled AND logged unscheduled)
-  const getWorkoutItemCount = () => {
-    let count = 0;
-    if (showGymItem) count++;
-    if (showRunItem) count++;
-    if (showActivityItem) count++;
-    return count;
-  };
+  // Planned items only (for the denominator / activity rings)
+  const plannedWorkoutCount =
+    (isGymScheduledToday ? 1 : 0) +
+    (isRunScheduledToday ? 1 : 0) +
+    (isActivityScheduledToday ? 1 : 0);
+  const completedPlannedWorkoutCount =
+    (isGymScheduledToday && todayHasGym ? 1 : 0) +
+    (isRunScheduledToday && todayHasRun ? 1 : 0) +
+    (isActivityScheduledToday && todayHasActivity ? 1 : 0);
 
-  const getCompletedWorkoutCount = () => {
-    let count = 0;
-    if (showGymItem && todayHasGym) count++;
-    if (showRunItem && todayHasRun) count++;
-    if (showActivityItem && todayHasActivity) count++;
-    return count;
-  };
+  // Count shown items for UI (includes unscheduled logged workouts)
+  const workoutItemCount =
+    (showGymItem ? 1 : 0) + (showRunItem ? 1 : 0) + (showActivityItem ? 1 : 0);
 
-  const workoutItemCount = getWorkoutItemCount();
-  const completedWorkoutCount = getCompletedWorkoutCount();
-
-  const totalItems = exercisesWithGoals.length + workoutItemCount;
-  const completedItems = completedExercises + completedWorkoutCount;
+  const totalItems = exercisesWithGoals.length + plannedWorkoutCount;
+  const completedItems = completedExercises + completedPlannedWorkoutCount;
 
   // Check streak PRs whenever streak data changes
   useEffect(() => {

@@ -1,13 +1,48 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useProgressGoals } from "@/hooks/data";
+import { mutate } from "swr";
+import { useProgressGoals, cacheKeys } from "@/hooks/data";
+import { useAuth } from "@/hooks/useAuth";
+import { useLocalDate } from "@/hooks/useLocalDate";
+import { exerciseService } from "@/lib/services";
 import { ProgressSkeleton } from "@/components/Skeleton";
+import { Modal } from "@/components/Modal";
+import { useToast } from "@/components/Toast";
+import { getHumanError } from "@/lib/errors";
+import type { CreateExerciseInput } from "@/lib/schemas/exercises";
 
 export default function RepGoalsPage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const localDate = useLocalDate();
   const { data: goalsData, isLoading } = useProgressGoals();
+  const { showToast } = useToast();
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newExerciseName, setNewExerciseName] = useState("");
+  const [addingExercise, setAddingExercise] = useState(false);
+
+  const handleAddExercise = async () => {
+    if (!newExerciseName.trim() || !user) return;
+
+    setAddingExercise(true);
+    const input: CreateExerciseInput = { name: newExerciseName.trim() };
+    const result = await exerciseService.addExercise(user.id, input);
+
+    if (result.error) {
+      showToast(getHumanError(result.error), "error");
+    } else {
+      setNewExerciseName("");
+      setShowAddModal(false);
+      showToast("Exercise added");
+      // Refresh the goals list
+      mutate(cacheKeys.progressGoals(user.id, localDate));
+    }
+    setAddingExercise(false);
+  };
 
   if (isLoading && !goalsData) return <ProgressSkeleton />;
 
@@ -25,7 +60,17 @@ export default function RepGoalsPage() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
           </svg>
         </button>
-        <h2 className="text-lg font-semibold">Rep Goals</h2>
+        <h2 className="flex-1 text-lg font-semibold">Rep Goals</h2>
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          Add
+        </button>
       </div>
 
       <section>
@@ -78,6 +123,51 @@ export default function RepGoalsPage() {
           </div>
         )}
       </section>
+
+      {/* Add Exercise Modal */}
+      <Modal
+        open={showAddModal}
+        onClose={() => { setShowAddModal(false); setNewExerciseName(""); }}
+        title="Add Exercise"
+      >
+        <div className="space-y-4">
+          <input
+            type="text"
+            value={newExerciseName}
+            onChange={(e) => setNewExerciseName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddExercise();
+              }
+            }}
+            placeholder="Exercise name..."
+            autoFocus
+            className="h-12 w-full rounded-xl border border-border bg-card px-4 text-base text-card-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+          />
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => { setShowAddModal(false); setNewExerciseName(""); }}
+              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-border bg-card font-medium transition-colors hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleAddExercise}
+              disabled={!newExerciseName.trim() || addingExercise}
+              className="flex h-12 flex-1 items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+            >
+              {addingExercise ? (
+                <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+              ) : (
+                "Add"
+              )}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
