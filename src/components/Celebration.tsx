@@ -27,6 +27,8 @@ export default function Celebration({ trigger, dateStr }: CelebrationProps) {
   const animRef = useRef<number>(0);
 
   const fire = useCallback(() => {
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
     const key = `celebration-${dateStr}`;
     if (typeof window !== "undefined" && localStorage.getItem(key)) return;
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useReducedMotion } from "@/lib/useReducedMotion";
+
 interface StreakFlameProps {
   streak: number;
   active: boolean;
@@ -13,6 +15,8 @@ function getTier(streak: number) {
 }
 
 export default function StreakFlame({ streak, active }: StreakFlameProps) {
+  const reducedMotion = useReducedMotion();
+
   if (streak <= 0) return null;
 
   const tier = getTier(streak);
@@ -23,10 +27,10 @@ export default function StreakFlame({ streak, active }: StreakFlameProps) {
       style={{ animationDuration: tier.speed }}
     >
       <span
-        className={`absolute inset-0 rounded-[50%_50%_50%_50%/60%_60%_40%_40%] bg-gradient-to-t ${tier.colors} flame-flicker ${tier.glow ? `shadow-lg ${tier.glow}` : ""}`}
+        className={`absolute inset-0 rounded-[50%_50%_50%_50%/60%_60%_40%_40%] bg-gradient-to-t ${tier.colors} ${reducedMotion ? "" : "flame-flicker"} ${tier.glow ? `shadow-lg ${tier.glow}` : ""}`}
         style={{ animationDuration: tier.speed }}
       />
-      {tier.ember && active && (
+      {tier.ember && active && !reducedMotion && (
         <span
           className="absolute -top-1 left-1/2 h-1 w-1 rounded-full bg-cyan-300 ember-rise"
         />

@@ -99,7 +99,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Offline indicator banner */}
       {isOfflineState && (
-        <div className="fixed bottom-[72px] left-4 right-4 z-50 rounded-xl bg-amber-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
+        <div className="fixed left-4 right-4 z-50 rounded-xl bg-amber-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg" style={{ bottom: "calc(5rem + env(safe-area-inset-bottom) + 0.75rem)" }}>
           <div className="flex items-center justify-center gap-2">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -121,7 +121,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       )}
       {/* Pending sync indicator */}
       {!isOfflineState && pendingCount > 0 && (
-        <div className="fixed bottom-[72px] left-4 right-4 z-50 rounded-xl bg-blue-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg">
+        <div className="fixed left-4 right-4 z-50 rounded-xl bg-blue-500 px-4 py-3 text-center text-sm font-medium text-white shadow-lg" style={{ bottom: "calc(5rem + env(safe-area-inset-bottom) + 0.75rem)" }}>
           <div className="flex items-center justify-center gap-2">
             {isSyncing ? (
               <>

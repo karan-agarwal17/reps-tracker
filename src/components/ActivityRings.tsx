@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 interface ActivityRingsProps {
   repsProgress: number; // 0-1+ fraction
@@ -27,11 +28,13 @@ function Ring({
   progress,
   color,
   delay,
+  reducedMotion,
 }: {
   radius: number;
   progress: number;
   color: string;
   delay: number;
+  reducedMotion: boolean;
 }) {
   const circleRef = useRef<SVGCircleElement>(null);
   const circumference = 2 * Math.PI * radius;
@@ -42,6 +45,13 @@ function Ring({
   useEffect(() => {
     const el = circleRef.current;
     if (!el) return;
+
+    if (reducedMotion) {
+      el.style.transition = "none";
+      el.style.strokeDashoffset = String(offset);
+      return;
+    }
+
     // Start from full offset (empty), animate to target
     el.style.strokeDashoffset = String(circumference);
     const timer = setTimeout(() => {
@@ -49,7 +59,7 @@ function Ring({
       el.style.strokeDashoffset = String(offset);
     }, delay);
     return () => clearTimeout(timer);
-  }, [circumference, offset, delay]);
+  }, [circumference, offset, delay, reducedMotion]);
 
   return (
     <>
@@ -94,15 +104,16 @@ export default function ActivityRings({
   isFutureDate = false,
   label,
 }: ActivityRingsProps) {
+  const reducedMotion = useReducedMotion();
   const allComplete = totalItems > 0 && completedItems === totalItems && !isFutureDate;
 
   return (
     <div className="flex items-center gap-5">
       <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }}>
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE}>
-          <Ring radius={OUTER_R} progress={isFutureDate ? 0 : repsProgress} color={BLUE} delay={0} />
-          <Ring radius={MIDDLE_R} progress={isFutureDate ? 0 : gymDone ? 1 : 0} color={PURPLE} delay={150} />
-          <Ring radius={INNER_R} progress={isFutureDate ? 0 : runDone ? 1 : 0} color={GREEN} delay={300} />
+          <Ring radius={OUTER_R} progress={isFutureDate ? 0 : repsProgress} color={BLUE} delay={0} reducedMotion={reducedMotion} />
+          <Ring radius={MIDDLE_R} progress={isFutureDate ? 0 : gymDone ? 1 : 0} color={PURPLE} delay={150} reducedMotion={reducedMotion} />
+          <Ring radius={INNER_R} progress={isFutureDate ? 0 : runDone ? 1 : 0} color={GREEN} delay={300} reducedMotion={reducedMotion} />
         </svg>
         {/* Center text */}
         <div className="absolute inset-0 flex items-center justify-center">

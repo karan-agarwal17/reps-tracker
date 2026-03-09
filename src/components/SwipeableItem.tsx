@@ -18,6 +18,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
   const pointerTypeRef = useRef<string>("");
   const didCrossThresholdRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const DELETE_THRESHOLD = 80; // Width of delete button
   const SNAP_THRESHOLD = 40; // How far to drag before it snaps open
@@ -27,6 +28,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
     currentXRef.current = translateX;
     isDraggingRef.current = true;
     didCrossThresholdRef.current = false;
+    if (contentRef.current) contentRef.current.style.transitionDuration = "0ms";
   }, [translateX]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
@@ -50,6 +52,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
 
   const handleTouchEnd = useCallback(() => {
     isDraggingRef.current = false;
+    if (contentRef.current) contentRef.current.style.transitionDuration = "200ms";
 
     // Snap to open or closed position
     if (translateX < -SNAP_THRESHOLD) {
@@ -70,6 +73,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
     currentXRef.current = translateX;
     isDraggingRef.current = true;
     didCrossThresholdRef.current = false;
+    if (contentRef.current) contentRef.current.style.transitionDuration = "0ms";
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   }, [translateX]);
 
@@ -90,6 +94,7 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === "touch") return;
     isDraggingRef.current = false;
+    if (contentRef.current) contentRef.current.style.transitionDuration = "200ms";
 
     if (translateX < -SNAP_THRESHOLD) {
       setTranslateX(-DELETE_THRESHOLD);
@@ -140,10 +145,10 @@ export function SwipeableItem({ children, onDelete, deleteLabel = "Delete" }: Sw
 
       {/* Main content */}
       <div
+        ref={contentRef}
         className="relative bg-card transition-transform duration-200 ease-out"
         style={{
           transform: `translateX(${translateX}px)`,
-          transitionDuration: isDraggingRef.current ? '0ms' : '200ms',
         }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}

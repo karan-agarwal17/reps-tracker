@@ -78,7 +78,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toast && (
-        <div className="fixed bottom-[120px] left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none">
+        <div className="fixed left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none" style={{ bottom: "calc(5rem + env(safe-area-inset-bottom) + 0.75rem)" }}>
           <div
             className={`pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg transition-all duration-200 ${
               visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"

@@ -73,13 +73,14 @@ export default function TappableNumber({
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"
+        enterKeyHint="done"
         value={editValue}
         onChange={(e) => setEditValue(e.target.value)}
         onBlur={confirm}
         onKeyDown={handleKeyDown}
         onClick={(e) => e.stopPropagation()}
         className={`bg-transparent text-center font-bold tabular-nums outline-none ring-2 ring-primary rounded-lg ${className}`}
-        style={{ width: `${Math.max(2, editValue.length + 1)}ch` }}
+        style={{ width: `${Math.max(2, editValue.length + 1)}ch`, fontSize: "max(1em, 16px)" }}
         aria-label={`Edit ${label}`}
       />
     );

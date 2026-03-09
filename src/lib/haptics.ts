@@ -1,6 +1,18 @@
-/** Haptic feedback utilities using navigator.vibrate */
+/**
+ * Haptic feedback utilities using navigator.vibrate.
+ *
+ * Note: navigator.vibrate() is a no-op on iOS Safari — it doesn't exist.
+ * This is intentional: the API serves as an extension point for future
+ * Capacitor/native wrapping where real haptic feedback can be provided.
+ */
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function vibrate(pattern: number | number[]) {
+  if (prefersReducedMotion()) return;
   if (typeof navigator !== "undefined" && "vibrate" in navigator) {
     navigator.vibrate(pattern);
   }

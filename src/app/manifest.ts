@@ -10,6 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#ffffff',
     theme_color: '#000000',
     orientation: 'portrait',
+    categories: ['fitness', 'health'],
     icons: [
       {
         src: '/icons/icon-192x192.png',
