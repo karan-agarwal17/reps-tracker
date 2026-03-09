@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface ModalProps {
@@ -14,6 +14,23 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+  // iOS keyboard awareness via visualViewport
+  useEffect(() => {
+    if (!open) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const onResize = () => {
+      const offset = window.innerHeight - vv.height;
+      setKeyboardOffset(offset > 0 ? offset : 0);
+    };
+
+    vv.addEventListener("resize", onResize);
+    onResize();
+    return () => vv.removeEventListener("resize", onResize);
+  }, [open]);
 
   // Lock body scroll and save/restore focus
   useEffect(() => {
@@ -82,6 +99,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         <motion.div
           ref={overlayRef}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
+          style={{ paddingBottom: keyboardOffset > 0 ? keyboardOffset : undefined }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -95,7 +113,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         >
           <motion.div
             ref={contentRef}
-            className="w-full max-w-sm rounded-t-2xl sm:rounded-2xl border border-border bg-card p-6 shadow-xl"
+            className="w-full max-w-sm rounded-t-2xl sm:rounded-2xl border border-border bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}

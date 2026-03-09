@@ -339,7 +339,7 @@ export default function RepsPage() {
           onChange={(e) => setNewExerciseName(e.target.value)}
           placeholder="Exercise name"
           autoFocus
-          className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+          className="mb-4 h-12 w-full rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
           onKeyDown={(e) => {
             if (e.key === "Enter" && newExerciseName.trim()) handleAddExercise();
           }}

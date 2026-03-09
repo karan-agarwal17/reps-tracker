@@ -5,6 +5,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { useAuth } from "@/hooks/useAuth";
 import { useProgressCalendar, useProgressGoals, useAllTimeStats } from "@/hooks/data";
 import { ProgressSkeleton } from "@/components/Skeleton";
+import { Modal } from "@/components/Modal";
 import HeatmapCalendar from "@/components/HeatmapCalendar";
 import { StatsGoalsNav } from "@/components/progress/StatsGoalsNav";
 import { CalendarDayView } from "@/components/progress/CalendarDayView";
@@ -194,22 +195,13 @@ export default function StatsPage() {
       )}
 
       {/* Day Details Modal */}
-      {selectedDay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold">{selectedDay.formattedDate}</h3>
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
+      <Modal
+        open={!!selectedDay}
+        onClose={() => setSelectedDay(null)}
+        title={selectedDay?.formattedDate}
+      >
+        {selectedDay && (
+          <>
             <div className="space-y-3">
               <div className="flex items-center justify-between rounded-xl bg-blue-500/10 px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -250,9 +242,9 @@ export default function StatsPage() {
             >
               Close
             </button>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

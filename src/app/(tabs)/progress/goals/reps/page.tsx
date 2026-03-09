@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { mutate } from "swr";
@@ -10,6 +10,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { exerciseService } from "@/lib/services";
 import { ProgressSkeleton } from "@/components/Skeleton";
 import { Modal } from "@/components/Modal";
+import { SwipeableItem } from "@/components/SwipeableItem";
 import { useToast } from "@/components/Toast";
 import { getHumanError } from "@/lib/errors";
 import type { CreateExerciseInput } from "@/lib/schemas/exercises";
@@ -24,6 +25,8 @@ export default function RepGoalsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newExerciseName, setNewExerciseName] = useState("");
   const [addingExercise, setAddingExercise] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
 
   const handleAddExercise = async () => {
     if (!newExerciseName.trim() || !user) return;
@@ -44,9 +47,49 @@ export default function RepGoalsPage() {
     setAddingExercise(false);
   };
 
+  const handleDeleteExercise = useCallback((id: string) => {
+    if (!user) return;
+
+    if (pendingDeleteRef.current) {
+      clearTimeout(pendingDeleteRef.current.timeout);
+      const prevId = pendingDeleteRef.current.id;
+      exerciseService.deleteExercise(prevId, user.id);
+    }
+
+    setHiddenIds((prev) => new Set(prev).add(id));
+
+    const timeout = setTimeout(() => {
+      exerciseService.deleteExercise(id, user.id);
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      pendingDeleteRef.current = null;
+      mutate(cacheKeys.progressGoals(user.id, localDate));
+    }, 5000);
+
+    pendingDeleteRef.current = { id, timeout };
+
+    showToast("Exercise deleted", "undo", {
+      duration: 5000,
+      onUndo: () => {
+        if (pendingDeleteRef.current?.id === id) {
+          clearTimeout(pendingDeleteRef.current.timeout);
+          pendingDeleteRef.current = null;
+        }
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      },
+    });
+  }, [user, localDate, showToast]);
+
   if (isLoading && !goalsData) return <ProgressSkeleton />;
 
-  const exercises = goalsData?.exercises || [];
+  const exercises = (goalsData?.exercises || []).filter((e) => !hiddenIds.has(e.id));
 
   return (
     <div className="space-y-4">
@@ -54,7 +97,7 @@ export default function RepGoalsPage() {
         <button
           type="button"
           onClick={() => router.push("/progress/goals")}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -83,35 +126,36 @@ export default function RepGoalsPage() {
               const isYearlyComplete = exercise.goal && exercise.yearReps >= exercise.goal.goal_reps;
 
               return (
-                <Link
-                  key={exercise.id}
-                  href={`/progress/goals/reps/${exercise.id}`}
-                  className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted"
-                >
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{exercise.name}</p>
-                    {exercise.goal ? (
-                      <>
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isYearlyComplete ? "bg-green-500" : "bg-blue-500"
-                            }`}
-                            style={{ width: `${yearlyPercentage}%` }}
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {exercise.yearReps.toLocaleString()} / {exercise.goal.goal_reps.toLocaleString()} reps ({yearlyPercentage}%)
-                        </p>
-                      </>
-                    ) : (
-                      <p className="mt-1 text-xs text-muted-foreground">No goal set - tap to add</p>
-                    )}
-                  </div>
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4 text-muted-foreground">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                  </svg>
-                </Link>
+                <SwipeableItem key={exercise.id} onDelete={() => handleDeleteExercise(exercise.id)}>
+                  <Link
+                    href={`/progress/goals/reps/${exercise.id}`}
+                    className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted"
+                  >
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{exercise.name}</p>
+                      {exercise.goal ? (
+                        <>
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                isYearlyComplete ? "bg-green-500" : "bg-blue-500"
+                              }`}
+                              style={{ width: `${yearlyPercentage}%` }}
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {exercise.yearReps.toLocaleString()} / {exercise.goal.goal_reps.toLocaleString()} reps ({yearlyPercentage}%)
+                          </p>
+                        </>
+                      ) : (
+                        <p className="mt-1 text-xs text-muted-foreground">No goal set - tap to add</p>
+                      )}
+                    </div>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4 text-muted-foreground">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </Link>
+                </SwipeableItem>
               );
             })}
           </div>
