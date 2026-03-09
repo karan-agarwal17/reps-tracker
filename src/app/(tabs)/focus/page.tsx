@@ -15,6 +15,7 @@ import { hapticLight, hapticSuccess, hapticHeavy } from "@/lib/haptics";
 import Greeting from "@/components/Greeting";
 import ActivityRings from "@/components/ActivityRings";
 import AnimatedNumber from "@/components/AnimatedNumber";
+import TappableNumber from "@/components/TappableNumber";
 import Celebration from "@/components/Celebration";
 import { motion } from "framer-motion";
 import { cardPress, staggerContainer, staggerItem, pageEnter } from "@/lib/motion";
@@ -36,7 +37,7 @@ const ACTIVITY_ICON_FALLBACK: Record<string, string> = {
   Yoga: "🧘",
   Tennis: "🎾",
   Squash: "🎾",
-  Other: "⭐",
+  Other: "⚡",
 };
 
 // Get display icon for an activity (handles legacy "star" values)
@@ -47,14 +48,14 @@ function getActivityIcon(item: PlanItem): string {
 
   // If icon exists and looks like a word (not an emoji), use fallback
   if (icon && /^[a-z]+$/i.test(icon)) {
-    return ACTIVITY_ICON_FALLBACK[name] || "⭐";
+    return ACTIVITY_ICON_FALLBACK[name] || "⚡";
   }
   // If icon exists and is an emoji, use it
   if (icon && !/^[a-z]+$/i.test(icon)) {
     return icon;
   }
   // No icon, use fallback based on name
-  return ACTIVITY_ICON_FALLBACK[name] || "⭐";
+  return ACTIVITY_ICON_FALLBACK[name] || "⚡";
 }
 
 // Helper to get day of week
@@ -411,7 +412,7 @@ export default function FocusPage() {
                               </svg>
                             </button>
                           )}
-                          <p
+                          <div
                             className={`text-sm tabular-nums min-w-[4rem] text-center ${
                               isFutureDate
                                 ? "text-blue-500"
@@ -420,8 +421,18 @@ export default function FocusPage() {
                                 : "text-muted-foreground"
                             }`}
                           >
-                            {isFutureDate ? `${exercise.dailyGoal} reps` : <><AnimatedNumber value={exercise.todayReps} />/{exercise.dailyGoal}</>}
-                          </p>
+                            {isFutureDate ? `${exercise.dailyGoal} reps` : (
+                              <span className="inline-flex items-baseline gap-0.5">
+                                <TappableNumber
+                                  value={exercise.todayReps}
+                                  onChange={(v) => handleQuickReps(exercise.id, exercise.todayReps, v - exercise.todayReps)}
+                                  className="text-sm px-1"
+                                  label={`${exercise.name} reps`}
+                                />
+                                <span>/{exercise.dailyGoal}</span>
+                              </span>
+                            )}
+                          </div>
                           {!isFutureDate && (
                             <button
                               type="button"
@@ -725,7 +736,7 @@ export default function FocusPage() {
                         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/10 text-sm">
                           {scheduledActivities.length > 0
                             ? getActivityIcon(scheduledActivities[0])
-                            : "⭐"}
+                            : "⚡"}
                         </div>
                         <p
                           className={`font-medium ${!isFutureDate && todayHasActivity ? "text-muted-foreground line-through" : ""}`}

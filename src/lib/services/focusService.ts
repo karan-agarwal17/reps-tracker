@@ -11,7 +11,7 @@ import {
 import { type Result } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
 import { weeklyPlanService } from "./weeklyPlanService";
-import type { Exercise, Goal, FitnessGoal, GoalType, DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
+import type { Exercise, Goal, FitnessGoal, DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 
 export interface ExerciseWithProgress extends Exercise {
@@ -41,12 +41,6 @@ export interface FocusData {
   effectiveWeekPlan: DayPlansArray;
   isWeekCustomized: boolean;
   todayDayPlan: DayPlan;
-  // Legacy reschedules (for backward compat)
-  weeklyReschedules: Array<{
-    goal_type: GoalType;
-    original_day: number;
-    new_day: number;
-  }>;
 }
 
 class FocusServiceClass {
@@ -139,9 +133,6 @@ class FocusServiceClass {
     // Get fitness goals for backward compat
     const fitnessGoals = fitnessGoalsResult.data;
 
-    // Empty reschedules for backward compat (we're moving to weekly_plans)
-    const weeklyReschedules: Array<{ goal_type: GoalType; original_day: number; new_day: number }> = [];
-
     // Calculate exercises with goals
     const exercisesWithGoals = exercises.filter((e) => e.goal !== null);
 
@@ -195,7 +186,6 @@ class FocusServiceClass {
         effectiveWeekPlan,
         isWeekCustomized,
         todayDayPlan,
-        weeklyReschedules,
       },
       error: null,
     };

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import Header from "./Header";
 
 // Only show the app header (Fitness Tracker + user icon) on main tab pages
-const MAIN_PAGES = ["/focus", "/log", "/progress", "/data", "/stats"];
+const MAIN_PAGES = ["/focus", "/log", "/progress", "/stats"];
 
 export default function ConditionalHeader() {
   const pathname = usePathname();

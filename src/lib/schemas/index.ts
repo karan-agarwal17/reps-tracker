@@ -45,8 +45,6 @@ export {
   fitnessGoalSchema,
   upsertFitnessGoalInput,
   updateFitnessGoalInput,
-  weeklyRescheduleSchema,
-  createWeeklyRescheduleInput,
   type GoalType,
   type Period,
   type Goal,
@@ -55,8 +53,6 @@ export {
   type FitnessGoal,
   type UpsertFitnessGoalInput,
   type UpdateFitnessGoalInput,
-  type WeeklyReschedule,
-  type CreateWeeklyRescheduleInput,
 } from "./goals";
 
 // Gym

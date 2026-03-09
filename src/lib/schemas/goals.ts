@@ -77,26 +77,3 @@ export const updateFitnessGoalInput = z.object({
 export type FitnessGoal = z.infer<typeof fitnessGoalSchema>;
 export type UpsertFitnessGoalInput = z.infer<typeof upsertFitnessGoalInput>;
 export type UpdateFitnessGoalInput = z.infer<typeof updateFitnessGoalInput>;
-
-// Weekly reschedule row schema
-export const weeklyRescheduleSchema = z.object({
-  id: uuidSchema,
-  user_id: uuidSchema,
-  goal_type: goalTypeSchema,
-  week_start: dateSchema,
-  original_day: dayOfWeekSchema,
-  new_day: dayOfWeekSchema,
-  created_at: timestampSchema,
-});
-
-// Weekly reschedule input schemas
-export const createWeeklyRescheduleInput = z.object({
-  goal_type: goalTypeSchema,
-  week_start: dateSchema,
-  original_day: dayOfWeekSchema,
-  new_day: dayOfWeekSchema,
-});
-
-// Type exports
-export type WeeklyReschedule = z.infer<typeof weeklyRescheduleSchema>;
-export type CreateWeeklyRescheduleInput = z.infer<typeof createWeeklyRescheduleInput>;

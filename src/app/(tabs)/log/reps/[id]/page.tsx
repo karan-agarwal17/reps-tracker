@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
 import { useExerciseDetail } from "@/hooks/data";
 import { Skeleton } from "@/components/Skeleton";
+import TappableNumber from "@/components/TappableNumber";
 import { getHumanError } from "@/lib/errors";
 import { hapticLight } from "@/lib/haptics";
 
@@ -191,7 +192,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         <button
           type="button"
           onClick={() => setSelectedYear((y) => y - 1)}
-          disabled={selectedYear <= 2020}
+          disabled={selectedYear <= currentYear - 1}
           className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-card-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           aria-label="Previous year"
         >
@@ -203,7 +204,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         <button
           type="button"
           onClick={() => setSelectedYear((y) => y + 1)}
-          disabled={selectedYear >= 2100}
+          disabled={selectedYear >= currentYear}
           className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-card-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           aria-label="Next year"
         >
@@ -212,37 +213,6 @@ export default function ExerciseDetailPage({ params }: PageProps) {
           </svg>
         </button>
       </div>
-
-      {goal && selectedYear === currentYear && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center justify-between text-sm">
-            <div>
-              <p className="text-muted-foreground">Today</p>
-              <p className="text-2xl font-bold tabular-nums">{todayReps}</p>
-              {dailyGoal > 0 && (
-                <p className="text-xs text-muted-foreground">Target: {dailyGoal}/day</p>
-              )}
-            </div>
-            <div>
-              <p className="text-muted-foreground">This Week</p>
-              <p className="text-2xl font-bold tabular-nums">{weekReps}</p>
-              {dailyGoal > 0 && (
-                <p className="text-xs text-muted-foreground">Goal: {dailyGoal * 7}</p>
-              )}
-            </div>
-            <div>
-              <p className="text-muted-foreground">{currentYear} Total</p>
-              <p className="text-2xl font-bold tabular-nums">{yearReps.toLocaleString()}</p>
-              <p className="text-xs text-muted-foreground">Goal: {goal.goal_reps.toLocaleString()}</p>
-            </div>
-          </div>
-          {yearReps < goal.goal_reps && (
-            <div className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              {remainingReps.toLocaleString()} reps remaining · {dailyGoal} reps/day needed
-            </div>
-          )}
-        </section>
-      )}
 
       {selectedYear === currentYear && (
         <section className="rounded-2xl border border-border bg-card p-6">
@@ -262,8 +232,13 @@ export default function ExerciseDetailPage({ params }: PageProps) {
               </svg>
             </button>
             <div className="text-center">
-              <span className="block text-5xl font-bold tabular-nums text-foreground">{todayReps}</span>
-              <span className="text-sm text-muted-foreground">reps</span>
+              <TappableNumber
+                value={todayReps}
+                onChange={updateTodayReps}
+                className="text-5xl text-foreground px-2 py-1"
+                label="reps"
+              />
+              <span className="block text-sm text-muted-foreground">reps</span>
             </div>
             <button
               type="button"
@@ -288,54 +263,57 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         </section>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
-        {selectedYear === currentYear && (
-          <div className="rounded-xl border border-border bg-card p-4">
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">This Week</h3>
-            <p className="text-2xl font-bold tabular-nums text-foreground">{weekReps.toLocaleString()}</p>
-          </div>
-        )}
-        <div className={`rounded-xl border border-border bg-card p-4 ${selectedYear !== currentYear ? "col-span-2" : ""}`}>
-          <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{selectedYear} Total</h3>
-          <p className="text-2xl font-bold tabular-nums text-foreground">{yearReps.toLocaleString()}</p>
-        </div>
-      </div>
-
       <section className="rounded-2xl border border-border bg-card p-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{selectedYear} Goal</h2>
         </div>
 
-        {goal && (
-          <div className="space-y-3">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Progress</span>
-              <span className="font-medium">
-                {yearReps.toLocaleString()} / {goal.goal_reps.toLocaleString()} ({progressPercentage}%)
-              </span>
-            </div>
-            <div className="h-3 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progressPercentage} aria-valuemin={0} aria-valuemax={100}>
-              <div className={`h-full transition-all duration-300 ${progressPercentage >= 100 ? "bg-green-500" : "bg-primary"}`} style={{ width: `${progressPercentage}%` }} />
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Remaining</span>
-              <span className="font-medium">{remainingReps.toLocaleString()} reps</span>
-            </div>
-            {selectedYear === currentYear && remainingReps > 0 && (
+        {goal ? (
+          <div className="space-y-4">
+            {/* Progress bar */}
+            <div className="space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Daily average needed</span>
-                <span className="font-medium text-primary">{dailyGoal} reps/day</span>
+                <span className="text-muted-foreground">Progress</span>
+                <span className="font-medium">
+                  {yearReps.toLocaleString()} / {goal.goal_reps.toLocaleString()} ({progressPercentage}%)
+                </span>
+              </div>
+              <div className="h-3 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progressPercentage} aria-valuemin={0} aria-valuemax={100}>
+                <div className={`h-full transition-all duration-300 ${progressPercentage >= 100 ? "bg-green-500" : "bg-primary"}`} style={{ width: `${progressPercentage}%` }} />
+              </div>
+              {progressPercentage >= 100 && (
+                <p className="text-center text-sm font-medium text-green-600 dark:text-green-400">
+                  Goal achieved! Keep going!
+                </p>
+              )}
+            </div>
+
+            {/* Stats grid */}
+            <div className={`grid gap-3 ${selectedYear === currentYear ? "grid-cols-3" : "grid-cols-2"}`}>
+              {selectedYear === currentYear && (
+                <div className="rounded-lg bg-muted/50 p-3 text-center">
+                  <p className="text-xs text-muted-foreground">This Week</p>
+                  <p className="text-xl font-bold tabular-nums">{weekReps.toLocaleString()}</p>
+                </div>
+              )}
+              <div className="rounded-lg bg-muted/50 p-3 text-center">
+                <p className="text-xs text-muted-foreground">{selectedYear} Total</p>
+                <p className="text-xl font-bold tabular-nums">{yearReps.toLocaleString()}</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3 text-center">
+                <p className="text-xs text-muted-foreground">Remaining</p>
+                <p className="text-xl font-bold tabular-nums">{remainingReps.toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Daily target info */}
+            {selectedYear === currentYear && remainingReps > 0 && (
+              <div className="rounded-lg bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground">
+                <span className="font-medium text-primary">{dailyGoal} reps/day</span> needed to reach your goal
               </div>
             )}
-            {progressPercentage >= 100 && (
-              <p className="mt-2 text-center text-sm font-medium text-green-600 dark:text-green-400">
-                Goal achieved! Keep going!
-              </p>
-            )}
           </div>
-        )}
-
-        {!goal && (
+        ) : (
           <p className="text-center text-sm text-muted-foreground">
             No goal set for this exercise.
           </p>
