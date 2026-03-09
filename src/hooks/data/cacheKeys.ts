@@ -25,4 +25,6 @@ export const cacheKeys = {
     `weekly-plan-${userId}-${weekStart}`,
   defaultTemplate: (userId: string) =>
     `default-template-${userId}`,
+  allTimeStats: (userId: string, date: string) =>
+    `all-time-stats-${userId}-${date}`,
 };

@@ -320,7 +320,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
         )}
 
         <Link
-          href={`/progress?exercise=${exerciseId}`}
+          href={`/progress/goals/reps/${exerciseId}`}
           className="mt-4 block w-full rounded-xl border border-border py-3 text-center font-medium transition-colors hover:bg-muted"
         >
           {goal ? "Edit Goal" : "Set Goal"}

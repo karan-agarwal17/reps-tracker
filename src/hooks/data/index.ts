@@ -10,6 +10,9 @@ export { useProgressCalendar, type ProgressCalendarData } from "./useProgressCal
 export { useProgressGoals, type ProgressGoalsData } from "./useProgressGoals";
 export { useWeeklyPlan, useDefaultTemplate, type WeeklyPlanData } from "./useWeeklyPlan";
 export { useHeatmapData, type HeatmapData, type HeatmapDayData } from "./useHeatmapData";
+export { useAllTimeStats, type AllTimeStats } from "./useAllTimeStats";
+export { useFitnessGoalMutations } from "./useFitnessGoalMutations";
+export { useRepGoalMutations } from "./useRepGoalMutations";
 
 // Re-export types and utilities
 export { cacheKeys } from "./cacheKeys";
