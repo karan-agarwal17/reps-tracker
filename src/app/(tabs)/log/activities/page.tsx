@@ -199,7 +199,6 @@ export default function ActivitiesPage() {
         <ActivityList
           activities={crud.filteredActivities}
           allActivitiesEmpty={crud.activities.length === 0}
-          activityTypes={crud.activityTypes}
           onEdit={openEditModal}
           onRequestDelete={(id) => setDeleteId(id)}
           onAddFirst={openAddModal}

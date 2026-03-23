@@ -64,7 +64,9 @@ export function WeeklyPlanEditor({
 
   // Sync with currentPlan when it changes
   useEffect(() => {
-    setEditedPlan(currentPlan.map((day) => [...day]) as DayPlansArray);
+    queueMicrotask(() =>
+      setEditedPlan(currentPlan.map((day) => [...day]) as DayPlansArray)
+    );
   }, [currentPlan]);
 
   // Configure sensors for drag and drop

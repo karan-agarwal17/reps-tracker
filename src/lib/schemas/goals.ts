@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuidSchema, dateSchema, yearSchema, timestampSchema, dayOfWeekSchema } from "./common";
+import { uuidSchema, yearSchema, timestampSchema, dayOfWeekSchema } from "./common";
 import { dayPlansArraySchema } from "./weeklyPlan";
 
 // Goal type enum

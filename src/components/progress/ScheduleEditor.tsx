@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { DayPicker, formatScheduledDays } from "@/components/ui/DayPicker";
 import type { FitnessGoal } from "@/lib/supabase/types";
@@ -25,22 +25,24 @@ export function ScheduleEditor({
   const isGym = type === "gym";
   const { saving, error: saveError, setError, saveSchedule, deleteGoal } = useFitnessGoalMutations();
 
-  const currentSchedule = activeGoal?.scheduled_days || [];
+  const currentSchedule = useMemo(() => activeGoal?.scheduled_days || [], [activeGoal?.scheduled_days]);
   const currentDaysPerWeek = activeGoal?.days_per_week ?? activeGoal?.scheduled_days?.length ?? 0;
 
   const [editingScheduledDays, setEditingScheduledDays] = useState<number[]>(currentSchedule);
   const [editingDaysPerWeek, setEditingDaysPerWeek] = useState<string>(
     currentDaysPerWeek > 0 ? String(currentDaysPerWeek) : ""
   );
-  const isEditingRef = useRef(false);
+  const [isEditing, setIsEditing] = useState(false);
 
   // Reset when goal changes (only if not actively editing)
   useEffect(() => {
-    if (!isEditingRef.current) {
-      setEditingScheduledDays(currentSchedule);
-      setEditingDaysPerWeek(currentDaysPerWeek > 0 ? String(currentDaysPerWeek) : "");
+    if (!isEditing) {
+      queueMicrotask(() => {
+        setEditingScheduledDays(currentSchedule);
+        setEditingDaysPerWeek(currentDaysPerWeek > 0 ? String(currentDaysPerWeek) : "");
+      });
     }
-  }, [activeGoal?.id]);
+  }, [activeGoal?.id, currentSchedule, currentDaysPerWeek, isEditing]);
 
   const daysPerWeekNum = editingDaysPerWeek ? parseInt(editingDaysPerWeek) : 0;
   const scheduleMismatch = daysPerWeekNum > 0 && editingScheduledDays.length !== daysPerWeekNum;
@@ -52,8 +54,8 @@ export function ScheduleEditor({
   const hasDaysPerWeekChanges = daysPerWeekNum !== currentDaysPerWeek;
   const hasUnsavedChanges = hasScheduleChanges || hasDaysPerWeekChanges;
 
-  if (hasUnsavedChanges && !isEditingRef.current) {
-    isEditingRef.current = true;
+  if (hasUnsavedChanges && !isEditing) {
+    setIsEditing(true);
   }
 
   const handleSave = async () => {
@@ -65,7 +67,7 @@ export function ScheduleEditor({
     setError(null);
     const success = await saveSchedule(type, activeGoal?.id || null, daysPerWeekNum, editingScheduledDays);
     if (success) {
-      isEditingRef.current = false;
+      setIsEditing(false);
       router.push("/progress/goals");
     }
   };
@@ -75,7 +77,7 @@ export function ScheduleEditor({
     if (success) {
       setEditingScheduledDays([]);
       setEditingDaysPerWeek("");
-      isEditingRef.current = false;
+      setIsEditing(false);
     }
   };
 

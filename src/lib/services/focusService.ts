@@ -12,9 +12,8 @@ import { getWeekStartDate, getDayOfWeek } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
 import { weeklyPlanService } from "./weeklyPlanService";
-import { countStreakBackward, getPreviousDate, getDateMinusDays } from "./streakService";
+import { countStreakBackward, getDateMinusDays } from "./streakService";
 import type { Exercise, Goal, FitnessGoal, DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
-import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 
 export interface ExerciseWithProgress extends Exercise {
   todayReps: number;

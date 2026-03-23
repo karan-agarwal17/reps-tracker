@@ -1,14 +1,12 @@
 "use client";
 
-import { DEFAULT_ACTIVITY_CONFIGS } from "@/lib/constants/activityConfigs";
 import { formatDate, formatDuration } from "@/lib/format";
 import { SwipeableItem } from "@/components/ui/SwipeableItem";
-import type { Activity, ActivityType } from "@/lib/supabase/types";
+import type { Activity } from "@/lib/supabase/types";
 
 interface ActivityListProps {
   activities: Activity[];
   allActivitiesEmpty: boolean;
-  activityTypes: ActivityType[];
   onEdit: (activity: Activity) => void;
   onRequestDelete: (id: string) => void;
   onAddFirst: () => void;
@@ -34,7 +32,6 @@ function getActivityDetails(activity: Activity): string {
 export function ActivityList({
   activities,
   allActivitiesEmpty,
-  activityTypes,
   onEdit,
   onRequestDelete,
   onAddFirst,

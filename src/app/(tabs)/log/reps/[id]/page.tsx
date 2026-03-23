@@ -21,7 +21,7 @@ export default function ExerciseDetailPage({ params }: PageProps) {
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [error, setError] = useState<string | null>(null);
+  const [error] = useState<string | null>(null);
 
   // Local state for instant UI updates
   const [localTodayReps, setLocalTodayReps] = useState<number | null>(null);
@@ -39,13 +39,15 @@ export default function ExerciseDetailPage({ params }: PageProps) {
     refresh,
   } = useExerciseDetail(exerciseId, selectedYear);
 
-  // Sync local state with SWR data when it changes
+  // Sync local state with SWR data when it changes (skip if a save is pending)
   useEffect(() => {
-    if (data) {
+    if (!data) return;
+    if (pendingSaveRef.current !== null) return;
+    queueMicrotask(() => {
       setLocalTodayReps(data.todayReps);
       setLocalWeekReps(data.weekReps);
       setLocalYearReps(data.yearReps);
-    }
+    });
   }, [data]);
 
   // Use local state if set, otherwise fall back to SWR data

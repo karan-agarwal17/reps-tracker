@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuidSchema, dateSchema, timestampSchema, notesSchema } from "./common";
+import { uuidSchema, dateSchema, timestampSchema } from "./common";
 
 // Gym session row schema (matches DB)
 export const gymSessionSchema = z.object({

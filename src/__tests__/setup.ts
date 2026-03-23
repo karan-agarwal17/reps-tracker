@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { beforeAll, afterEach, afterAll, vi } from "vitest";
+import { afterEach } from "vitest";
 
 // Mock Supabase environment variables before any imports
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test-project.supabase.co";

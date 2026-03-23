@@ -6,7 +6,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { gymService } from "@/lib/services";
 import { cacheKeys } from "./cacheKeys";
 import { getDateRange, type FilterPeriod } from "./types";
-import type { GymSession, CreateGymSessionInput, UpdateGymSessionInput } from "@/lib/schemas";
+import type { CreateGymSessionInput, UpdateGymSessionInput } from "@/lib/schemas";
 
 export function useGymSessions(filter: FilterPeriod = "month") {
   const { user } = useAuth();

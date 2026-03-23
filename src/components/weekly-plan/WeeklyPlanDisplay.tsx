@@ -13,7 +13,6 @@ interface WeeklyPlanDisplayProps {
 }
 
 export function WeeklyPlanDisplay({
-  weekStart,
   plan,
   selectedDayIndex,
   isCustomized,

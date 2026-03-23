@@ -48,13 +48,14 @@ export function useFocusPage() {
 
   // Flush pending quick-reps saves on unmount
   useEffect(() => {
+    const timers = quickRepsTimers.current;
     return () => {
-      Object.values(quickRepsTimers.current).forEach(clearTimeout);
+      Object.values(timers).forEach(clearTimeout);
     };
   }, []);
 
   // Extract data from hook result
-  const exercises = data?.exercises ?? [];
+  const exercises = useMemo(() => data?.exercises ?? [], [data?.exercises]);
   const todayHasGym = data?.todayHasGym ?? false;
   const todayHasRun = data?.todayHasRun ?? false;
   const todayHasActivity = data?.todayHasActivity ?? false;
@@ -120,7 +121,7 @@ export function useFocusPage() {
         delete quickRepsTimers.current[exerciseId];
       }, 300);
     },
-    [user, selectedDate, refresh]
+    [user, selectedDate, refresh, exercises, showToast]
   );
 
   // Get user's signup date (fallback to 2026-01-01 for safety)
@@ -246,11 +247,11 @@ export function useFocusPage() {
   const hasWorkoutSchedule = workoutItemCount > 0;
   const hasAnyGoals = totalItems > 0;
 
-  const repsProgress = useMemo(() => {
+  const repsProgress = (() => {
     const totalGoal = exercisesWithGoals.reduce((sum, e) => sum + (e.dailyGoal || 0), 0);
     const totalDone = exercisesWithGoals.reduce((sum, e) => sum + e.todayReps, 0);
     return totalGoal > 0 ? totalDone / totalGoal : 0;
-  }, [exercisesWithGoals]);
+  })();
 
   const overallProgress = totalItems > 0 ? completedItems / totalItems : 0;
 
@@ -261,7 +262,7 @@ export function useFocusPage() {
   useEffect(() => {
     if (allComplete && !prevAllCompleteRef.current && isToday) {
       hapticHeavy();
-      setShowCelebration(true);
+      queueMicrotask(() => setShowCelebration(true));
     }
     prevAllCompleteRef.current = allComplete;
   }, [allComplete, isToday]);

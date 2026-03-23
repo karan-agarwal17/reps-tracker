@@ -47,7 +47,7 @@ export default function AnimatedNumber({ value, className = "" }: AnimatedNumber
       for (let i = 0; i < newDigits.length; i++) changed.add(i);
     }
 
-    setAnimatingIndices(changed);
+    queueMicrotask(() => setAnimatingIndices(changed));
     prevValueRef.current = value;
 
     const timer = setTimeout(() => setAnimatingIndices(new Set()), 200);

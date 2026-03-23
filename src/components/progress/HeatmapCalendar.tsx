@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useEffect, useState } from "react";
+import { useMemo, useRef, useEffect, useState, useSyncExternalStore } from "react";
 import { useHeatmapData, type HeatmapDayData } from "@/hooks/data/useHeatmapData";
 
 interface HeatmapCalendarProps {
@@ -65,15 +65,15 @@ export default function HeatmapCalendar({ endDate }: HeatmapCalendarProps) {
   const { data, isLoading } = useHeatmapData(endDate);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedDay, setSelectedDay] = useState<{ date: string; data: HeatmapDayData | undefined; x: number; y: number } | null>(null);
-  const [isDark, setIsDark] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    setIsDark(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsDark(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const isDark = useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+    () => false
+  );
 
   const grid = useMemo(() => getDatesGrid(endDate), [endDate]);
 
@@ -152,7 +152,6 @@ export default function HeatmapCalendar({ endDate }: HeatmapCalendarProps) {
           {grid.map((week, w) =>
             week.map((dateStr, d) => {
               const level = getLevel(data[dateStr]);
-              const [, , dayNum] = dateStr.split("-").map(Number);
               const today = endDate;
               const isFuture = dateStr > today;
 

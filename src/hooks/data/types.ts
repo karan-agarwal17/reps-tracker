@@ -1,5 +1,7 @@
 // Shared types for data hooks
 
+import { getWeekStartDate } from "@/hooks/useLocalDate";
+
 export type FilterPeriod = "week" | "month" | "year";
 export type DashboardPeriod = "day" | "week" | "month";
 
@@ -10,7 +12,6 @@ export interface DateRange {
 
 export function getDateRange(localDate: string, filter: FilterPeriod): DateRange {
   const [year, month] = localDate.split("-").map(Number);
-  const { getWeekStartDate } = require("@/hooks/useLocalDate");
 
   switch (filter) {
     case "week":

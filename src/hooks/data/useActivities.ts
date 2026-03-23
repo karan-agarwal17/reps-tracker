@@ -6,7 +6,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { activityService } from "@/lib/services";
 import { cacheKeys } from "./cacheKeys";
 import { getDateRange, type FilterPeriod } from "./types";
-import type { Activity, CreateActivityInput, UpdateActivityInput } from "@/lib/schemas";
+import type { CreateActivityInput, UpdateActivityInput } from "@/lib/schemas";
 
 interface ActivityInput {
   date: string;

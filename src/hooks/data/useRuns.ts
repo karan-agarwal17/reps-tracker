@@ -6,7 +6,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { runService } from "@/lib/services";
 import { cacheKeys } from "./cacheKeys";
 import { getDateRange, type FilterPeriod } from "./types";
-import type { Run, CreateRunInput, UpdateRunInput, RunType } from "@/lib/schemas";
+import type { CreateRunInput, UpdateRunInput, RunType } from "@/lib/schemas";
 
 export function useRuns(filter: FilterPeriod = "week") {
   const { user } = useAuth();

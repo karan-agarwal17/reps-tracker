@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
 import { exerciseService } from "@/lib/services";
 import { cacheKeys } from "./cacheKeys";
-import type { Exercise, CreateExerciseInput } from "@/lib/schemas";
+import type { CreateExerciseInput } from "@/lib/schemas";
 
 type RepsFilter = "today" | "week" | "month" | "year";
 

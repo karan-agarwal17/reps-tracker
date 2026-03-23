@@ -41,7 +41,7 @@ export default function StatsPage() {
     isLoading: calendarLoading,
   } = useProgressCalendar(currentMonth.year, currentMonth.month);
 
-  const { data: goalsData, isLoading: goalsLoading } = useProgressGoals();
+  const { data: goalsData } = useProgressGoals();
   const { data: allTimeStats } = useAllTimeStats();
 
   const calendarData = swrCalendarData || {};

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useCallback } from "react";
 import Link from "next/link";
 import { useLocalDate, getPreviousDay, getNextDay } from "@/hooks/useLocalDate";
 import { useDashboardStats } from "@/hooks/data";
