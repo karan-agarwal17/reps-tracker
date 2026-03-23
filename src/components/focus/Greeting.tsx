@@ -2,6 +2,7 @@
 
 interface GreetingProps {
   email?: string;
+  firstName?: string | null;
 }
 
 function getGreeting(): { text: string; gradient: string } {
@@ -18,16 +19,16 @@ function getGreeting(): { text: string; gradient: string } {
   return { text: "Wind down", gradient: "from-indigo-400 to-purple-500" };
 }
 
-function getFirstName(email?: string): string {
+function getDisplayName(email?: string, firstName?: string | null): string {
+  if (firstName) return firstName;
   if (!email) return "";
   const local = email.split("@")[0];
-  // Capitalize first letter
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
 
-export default function Greeting({ email }: GreetingProps) {
+export default function Greeting({ email, firstName }: GreetingProps) {
   const { text, gradient } = getGreeting();
-  const name = getFirstName(email);
+  const name = getDisplayName(email, firstName);
 
   return (
     <p className={`text-sm font-medium bg-clip-text text-transparent bg-gradient-to-r ${gradient}`}>
