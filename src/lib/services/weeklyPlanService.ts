@@ -1,4 +1,5 @@
 import { weeklyPlansRepository, fitnessGoalsRepository } from "@/lib/repositories";
+import { getWeekStartDate, getDayOfWeek } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import type { DayPlansArray, DayPlan, PlanItem, PlanItemType } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
@@ -130,14 +131,14 @@ class WeeklyPlanServiceClass {
    * Get the day plan (array of items) for a specific date
    */
   async getDayPlanForDate(userId: string, date: string): Promise<Result<DayPlan>> {
-    const weekStart = this.getWeekStartDate(date);
+    const weekStart = getWeekStartDate(date);
     const effectiveResult = await this.getEffectivePlan(userId, weekStart);
 
     if (effectiveResult.error) {
       return { data: null, error: effectiveResult.error };
     }
 
-    const dayOfWeek = this.getDayOfWeek(date);
+    const dayOfWeek = getDayOfWeek(date);
     return { data: effectiveResult.data.plan[dayOfWeek], error: null };
   }
 
@@ -155,26 +156,6 @@ class WeeklyPlanServiceClass {
     return dayHasType(dayPlan, type);
   }
 
-  /**
-   * Get the week start date (Sunday) for a given date
-   */
-  getWeekStartDate(dateStr: string): string {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    const dayOfWeek = date.getDay();
-    // Week starts on MONDAY (consistent with useLocalDate.ts)
-    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    date.setDate(date.getDate() - daysToSubtract);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  }
-
-  /**
-   * Get day of week (0=Sunday) for a date string
-   */
-  getDayOfWeek(dateStr: string): number {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    return new Date(y, m - 1, d).getDay();
-  }
 }
 
 export const weeklyPlanService = new WeeklyPlanServiceClass();

@@ -8,6 +8,7 @@ import {
   activityRepository,
   weeklyPlansRepository,
 } from "@/lib/repositories";
+import { getWeekStartDate, getDayOfWeek } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
 import { weeklyPlanService } from "./weeklyPlanService";
@@ -52,8 +53,8 @@ class FocusServiceClass {
     userStartDate: string
   ): Promise<Result<FocusData>> {
     const currentYear = new Date().getFullYear();
-    const weekStart = this.getWeekStartDate(targetDate);
-    const targetDayOfWeek = this.getDayOfWeek(targetDate);
+    const weekStart = getWeekStartDate(targetDate);
+    const targetDayOfWeek = getDayOfWeek(targetDate);
 
     // Fetch all data in parallel
     const [
@@ -327,8 +328,8 @@ class FocusServiceClass {
 
     // Helper to get day plan for a date
     const getDayPlanForDate = (dateStr: string): DayPlan => {
-      const weekStart = this.getWeekStartDate(dateStr);
-      const dayOfWeek = this.getDayOfWeek(dateStr);
+      const weekStart = getWeekStartDate(dateStr);
+      const dayOfWeek = getDayOfWeek(dateStr);
       const weekPlan = weeklyPlans.get(weekStart);
       return weekPlan ? weekPlan[dayOfWeek] : defaultTemplate[dayOfWeek];
     };
@@ -385,21 +386,6 @@ class FocusServiceClass {
     }
 
     return { data: streak, error: null };
-  }
-
-  private getWeekStartDate(dateStr: string): string {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    const dayOfWeek = date.getDay();
-    // Week starts on MONDAY (consistent with useLocalDate.ts)
-    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    date.setDate(date.getDate() - daysToSubtract);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  }
-
-  private getDayOfWeek(dateStr: string): number {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    return new Date(y, m - 1, d).getDay();
   }
 
   private getPreviousDate(dateStr: string): string {

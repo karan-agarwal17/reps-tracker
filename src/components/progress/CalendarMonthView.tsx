@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { CalendarDayData, MonthStats } from "@/lib/services";
 import type { FitnessGoal } from "@/lib/supabase/types";
+import { DAY_NAMES_MON_START } from "@/hooks/useLocalDate";
 import type { ExerciseWithProgress } from "@/lib/services/progressService";
 
 type Props = {
@@ -36,7 +37,9 @@ export function CalendarMonthView({
     const firstDay = new Date(currentMonth.year, currentMonth.month - 1, 1);
     const lastDay = new Date(currentMonth.year, currentMonth.month, 0);
     const daysInMonth = lastDay.getDate();
-    const startDayOfWeek = firstDay.getDay();
+    const jsDay = firstDay.getDay(); // Sun=0..Sat=6
+    // Convert to Monday-start: Mon=0, Tue=1, ..., Sun=6
+    const startDayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
     const days: (number | null)[] = [];
     for (let i = 0; i < startDayOfWeek; i++) days.push(null);
     for (let i = 1; i <= daysInMonth; i++) days.push(i);
@@ -127,7 +130,7 @@ export function CalendarMonthView({
         </div>
 
         <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+          {DAY_NAMES_MON_START.map((day) => (
             <div key={day} className="py-1">{day}</div>
           ))}
         </div>

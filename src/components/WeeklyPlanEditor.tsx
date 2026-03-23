@@ -23,8 +23,7 @@ import type { DayPlansArray, DayPlan, PlanItem, PlanItemType, ActivityType } fro
 import { createPlanItem } from "@/lib/schemas";
 import { useAuth } from "@/hooks/useAuth";
 import { activityService } from "@/lib/services";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { DAY_NAMES, WEEK_DISPLAY_ORDER } from "@/hooks/useLocalDate";
 
 // Color scheme for item types
 const TYPE_COLORS: Record<PlanItemType, { bg: string; text: string }> = {
@@ -469,7 +468,7 @@ export function WeeklyPlanEditor({
     }
   };
 
-  // Get week dates
+  // Get week dates starting from Monday (weekStart), producing Mon-Sun
   const getWeekDates = (): Date[] => {
     const [y, m, d] = weekStart.split("-").map(Number);
     const dates: Date[] = [];
@@ -523,18 +522,19 @@ export function WeeklyPlanEditor({
             onDragEnd={handleDragEnd}
           >
             <div className="grid grid-cols-7 gap-2">
-              {weekDates.map((date, index) => {
+              {WEEK_DISPLAY_ORDER.map((planIndex, displayPos) => {
+                const date = weekDates[displayPos]; // weekDates is Mon-Sun
                 const isToday = date.getTime() === today.getTime();
                 return (
                   <DayColumn
-                    key={index}
-                    dayIndex={index}
-                    dayName={DAY_NAMES[index]}
+                    key={planIndex}
+                    dayIndex={planIndex}
+                    dayName={DAY_NAMES[planIndex]}
                     date={date}
-                    items={editedPlan[index]}
+                    items={editedPlan[planIndex]}
                     isToday={isToday}
-                    onAddClick={() => setAddingToDay(index)}
-                    onDeleteItem={(itemId) => handleDeleteItem(index, itemId)}
+                    onAddClick={() => setAddingToDay(planIndex)}
+                    onDeleteItem={(itemId) => handleDeleteItem(planIndex, itemId)}
                   />
                 );
               })}
@@ -647,6 +647,7 @@ interface WeeklyPlanDisplayProps {
   selectedDayIndex: number;
   isCustomized: boolean;
   onEditClick: () => void;
+  onDayClick?: (dayIndex: number) => void;
 }
 
 export function WeeklyPlanDisplay({
@@ -655,6 +656,7 @@ export function WeeklyPlanDisplay({
   selectedDayIndex,
   isCustomized,
   onEditClick,
+  onDayClick,
 }: WeeklyPlanDisplayProps) {
   // Get color for a day based on its items
   const getDayColor = (dayPlan: DayPlan): string => {
@@ -711,13 +713,18 @@ export function WeeklyPlanDisplay({
       </div>
 
       <div className="grid grid-cols-7 gap-1.5">
-        {DAY_NAMES.map((name, index) => {
-          const isSelected = index === selectedDayIndex;
-          const dayPlan = plan[index];
+        {WEEK_DISPLAY_ORDER.map((planIndex) => {
+          const isSelected = planIndex === selectedDayIndex;
+          const dayPlan = plan[planIndex];
 
           return (
-            <div key={index} className="flex flex-col items-center gap-1">
-              <span className="text-[10px] text-muted-foreground">{name}</span>
+            <button
+              key={planIndex}
+              type="button"
+              onClick={() => onDayClick?.(planIndex)}
+              className="flex flex-col items-center gap-1"
+            >
+              <span className="text-[10px] text-muted-foreground">{DAY_NAMES[planIndex]}</span>
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white transition-all ${getDayColor(dayPlan)} ${
                   isSelected ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""
@@ -725,7 +732,7 @@ export function WeeklyPlanDisplay({
               >
                 {getDayLabel(dayPlan)}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

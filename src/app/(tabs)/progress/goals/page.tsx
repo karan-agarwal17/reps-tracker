@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { useLocalDate, getWeekStartDate } from "@/hooks/useLocalDate";
+import { useLocalDate, getWeekStartDate, DAY_NAMES, WEEK_DISPLAY_ORDER } from "@/hooks/useLocalDate";
 import { useProgressGoals, useDefaultTemplate } from "@/hooks/data";
 import { DEFAULT_WEEK_TEMPLATE } from "@/lib/schemas";
 import type { DayPlan } from "@/lib/schemas";
@@ -146,12 +146,12 @@ export default function GoalsPage() {
             Set your default workout schedule. This template applies to all weeks unless you customize a specific week.
           </p>
           <div className="mb-4 grid grid-cols-7 gap-1.5">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => {
-              const dayPlan = defaultTemplate?.[index] ?? [];
+            {WEEK_DISPLAY_ORDER.map((dayIndex) => {
+              const dayPlan = defaultTemplate?.[dayIndex] ?? [];
               const { color, label } = getDayPlanDisplay(dayPlan);
               return (
-                <div key={index} className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] text-muted-foreground">{day}</span>
+                <div key={dayIndex} className="flex flex-col items-center gap-1">
+                  <span className="text-[10px] text-muted-foreground">{DAY_NAMES[dayIndex]}</span>
                   <div className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white ${color}`}>
                     {label}
                   </div>

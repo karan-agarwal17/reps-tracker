@@ -1,6 +1,7 @@
 "use client";
 
 import type { CalendarDayData } from "@/lib/services";
+import { DAY_NAMES_MON_START } from "@/hooks/useLocalDate";
 
 type Props = {
   selectedDate: string;
@@ -16,8 +17,10 @@ function getWeekDates(dateStr: string) {
   const [y, m, d] = dateStr.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   const dayOfWeek = date.getDay();
+  // Start week on Monday: Sunday (0) is 6 days after Monday
+  const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
   const weekStart = new Date(date);
-  weekStart.setDate(date.getDate() - dayOfWeek);
+  weekStart.setDate(date.getDate() - daysFromMonday);
   const dates: string[] = [];
   for (let i = 0; i < 7; i++) {
     const day = new Date(weekStart);
@@ -114,7 +117,7 @@ export function CalendarWeekView({
         </div>
 
         <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+          {DAY_NAMES_MON_START.map((day) => (
             <div key={day} className="py-1">{day}</div>
           ))}
         </div>
