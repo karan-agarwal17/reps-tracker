@@ -50,6 +50,8 @@ class UserProfileRepositoryClass extends BaseRepository<
         {
           user_id: userId,
           onboarding_completed: validation.data.onboarding_completed,
+          ...(validation.data.first_name !== undefined && { first_name: validation.data.first_name }),
+          ...(validation.data.last_name !== undefined && { last_name: validation.data.last_name }),
         },
         { onConflict: "user_id" }
       )
@@ -65,6 +67,27 @@ class UserProfileRepositoryClass extends BaseRepository<
 
   async completeOnboarding(userId: string): Promise<Result<UserProfile>> {
     return this.upsert(userId, { onboarding_completed: true });
+  }
+
+  async updateProfile(
+    userId: string,
+    input: { first_name?: string | null; last_name?: string | null }
+  ): Promise<Result<UserProfile>> {
+    const { data, error } = await this.client
+      .from("user_profiles")
+      .update({
+        ...input,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId)
+      .select()
+      .single();
+
+    if (error) {
+      return { data: null, error: RepositoryError.fromSupabaseError(error, this.tableName, "updateProfile") };
+    }
+
+    return { data: data as UserProfile, error: null };
   }
 
   async isOnboardingComplete(userId: string): Promise<Result<boolean>> {

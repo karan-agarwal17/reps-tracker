@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { mutate } from "swr";
+import useSWR, { mutate } from "swr";
 import { useLocalDate, getWeekStartDate, getPreviousDay, getNextDay, getDayOfWeek } from "@/hooks/useLocalDate";
 import { useFocusData, useWeeklyPlan } from "@/hooks/data";
 import { exerciseService, gymService, runService, activityService } from "@/lib/services";
@@ -11,6 +11,7 @@ import { checkForPRs } from "@/lib/services/prService";
 import { useToast } from "@/components/ui/Toast";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 import { getActivityIcon } from "@/lib/constants/activityIcons";
+import { supabase } from "@/lib/supabase/client";
 import type { WorkoutType, QuickLogData } from "@/components/focus/QuickLogModal";
 
 export function useFocusPage() {
@@ -19,6 +20,20 @@ export function useFocusPage() {
   const [selectedDate, setSelectedDate] = useState(localDate);
   const { data, isLoading, refresh, localDate: todayDate } = useFocusData(selectedDate);
   const { showToast } = useToast();
+
+  // Fetch user profile for first name
+  const { data: profileFirstName } = useSWR(
+    user ? `profile-name-${user.id}` : null,
+    async () => {
+      const { data: profile } = await supabase
+        .from("user_profiles")
+        .select("first_name")
+        .eq("user_id", user!.id)
+        .maybeSingle();
+      return profile?.first_name ?? null;
+    },
+    { revalidateOnFocus: false, dedupingInterval: 60000 }
+  );
 
   // Weekly plan hook
   const weekStart = getWeekStartDate(selectedDate);
@@ -263,6 +278,7 @@ export function useFocusPage() {
   return {
     // Auth & date
     user,
+    profileFirstName: profileFirstName ?? null,
     selectedDate,
     isToday,
     isFutureDate,

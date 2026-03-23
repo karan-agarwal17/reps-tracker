@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 
 interface UserMenuProps {
@@ -9,6 +10,7 @@ interface UserMenuProps {
 
 export default function UserMenu({ onChangePassword, onSignOut }: UserMenuProps) {
   const { user } = useAuth();
+  const router = useRouter();
 
   return (
     <div className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-border bg-card py-2 shadow-lg">
@@ -17,6 +19,28 @@ export default function UserMenu({ onChangePassword, onSignOut }: UserMenuProps)
           {user?.email}
         </p>
       </div>
+      <button
+        type="button"
+        onClick={() => router.push("/profile")}
+        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          strokeWidth={1.5}
+          stroke="currentColor"
+          className="h-4 w-4"
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
+          />
+        </svg>
+        Edit Profile
+      </button>
       <button
         type="button"
         onClick={onChangePassword}

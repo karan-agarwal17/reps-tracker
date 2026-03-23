@@ -47,7 +47,7 @@ export default function FocusPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <Greeting email={f.user?.email} />
+          <Greeting email={f.user?.email} firstName={f.profileFirstName} />
           <h1 className="text-2xl font-bold tracking-tight">Today</h1>
         </div>
         <DateNavigator

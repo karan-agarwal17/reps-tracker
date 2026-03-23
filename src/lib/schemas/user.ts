@@ -6,6 +6,8 @@ export const userProfileSchema = z.object({
   id: uuidSchema,
   user_id: uuidSchema,
   onboarding_completed: z.boolean(),
+  first_name: z.string().nullable().optional(),
+  last_name: z.string().nullable().optional(),
   created_at: timestampSchema,
   updated_at: timestampSchema,
 });
@@ -13,10 +15,14 @@ export const userProfileSchema = z.object({
 // User profile input schemas
 export const createUserProfileInput = z.object({
   onboarding_completed: z.boolean().default(false),
+  first_name: z.string().nullable().optional(),
+  last_name: z.string().nullable().optional(),
 });
 
 export const updateUserProfileInput = z.object({
   onboarding_completed: z.boolean().optional(),
+  first_name: z.string().nullable().optional(),
+  last_name: z.string().nullable().optional(),
 });
 
 // Type exports
