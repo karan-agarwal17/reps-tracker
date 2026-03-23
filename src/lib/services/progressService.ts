@@ -7,6 +7,7 @@ import {
   goalsRepository,
   fitnessGoalsRepository,
 } from "@/lib/repositories";
+import { getWeekStartDate } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { RepositoryError } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
@@ -128,7 +129,7 @@ class ProgressServiceClass {
   ): Promise<Result<ProgressGoalsData>> {
     const currentYear = new Date().getFullYear();
     const [year, month] = localDate.split("-").map(Number);
-    const weekStart = this.getWeekStartDate(localDate);
+    const weekStart = getWeekStartDate(localDate);
     const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
 
     const [
@@ -350,15 +351,6 @@ class ProgressServiceClass {
     };
   }
 
-  private getWeekStartDate(dateStr: string): string {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    const dayOfWeek = date.getDay();
-    // Week starts on MONDAY (consistent with useLocalDate.ts)
-    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    date.setDate(date.getDate() - daysToSubtract);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  }
 }
 
 export const progressService = new ProgressServiceClass();

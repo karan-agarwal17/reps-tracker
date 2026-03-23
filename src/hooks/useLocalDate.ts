@@ -82,6 +82,34 @@ export function getNextDay(dateStr: string): string {
 }
 
 /**
+ * Canonical day names indexed Sun=0 through Sat=6 (matches Date.getDay()).
+ * All week plan arrays (DayPlansArray) use this same index convention.
+ */
+export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/**
+ * Display order for weekly plan strips/editors: Mon(1)→Sun(0).
+ * Maps display position to DayPlansArray index.
+ * Use this when rendering the week in Monday-start order.
+ */
+export const WEEK_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+
+/**
+ * Day name headers in Monday-first display order.
+ * Use this for calendar/week headers instead of DAY_NAMES directly.
+ */
+export const DAY_NAMES_MON_START = WEEK_DISPLAY_ORDER.map((i) => DAY_NAMES[i]);
+
+/**
+ * Get the day of week (Sun=0, Sat=6) from a YYYY-MM-DD date string.
+ * Matches the index convention used by DayPlansArray.
+ */
+export function getDayOfWeek(dateStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+
+/**
  * Get the start of the current week (Monday) in YYYY-MM-DD format.
  */
 export function getWeekStartDate(dateString: string): string {

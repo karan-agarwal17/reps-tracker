@@ -3,9 +3,9 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { mutate } from "swr";
-import { useLocalDate, getWeekStartDate, getPreviousDay, getNextDay } from "@/hooks/useLocalDate";
+import { useLocalDate, getWeekStartDate, getPreviousDay, getNextDay, getDayOfWeek, DAY_NAMES } from "@/hooks/useLocalDate";
 import { useFocusData, useWeeklyPlan, cacheKeys } from "@/hooks/data";
-import { exerciseService } from "@/lib/services";
+import { exerciseService, gymService, runService, activityService } from "@/lib/services";
 import { FocusSkeleton } from "@/components/Skeleton";
 import DateNavigator from "@/components/DateNavigator";
 import { StreakBadges } from "@/components/StreakBadges";
@@ -23,8 +23,7 @@ import { checkForPRs } from "@/lib/services/prService";
 import { useToast } from "@/components/Toast";
 import type { DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import QuickLogModal, { type WorkoutType, type QuickLogData } from "@/components/QuickLogModal";
 
 // Fallback icons for activity types (when stored icon is invalid like "star")
 const ACTIVITY_ICON_FALLBACK: Record<string, string> = {
@@ -58,12 +57,6 @@ function getActivityIcon(item: PlanItem): string {
   return ACTIVITY_ICON_FALLBACK[name] || "⚡";
 }
 
-// Helper to get day of week
-function getDayOfWeek(dateStr: string): number {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d).getDay();
-}
-
 export default function FocusPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -78,6 +71,7 @@ export default function FocusPage() {
 
   // Modal state
   const [showPlanEditor, setShowPlanEditor] = useState(false);
+  const [quickLogType, setQuickLogType] = useState<WorkoutType | null>(null);
 
   // Quick-add reps debounce timers
   const quickRepsTimers = useRef<Record<string, NodeJS.Timeout>>({});
@@ -174,6 +168,57 @@ export default function FocusPage() {
     setSelectedDate(todayDate);
   }, [todayDate]);
 
+  // Navigate to a specific day within the current week (0=Sun, 6=Sat)
+  // weekStart is Monday. Convert plan index (Sun=0..Sat=6) to date offset from Monday.
+  // Mon=+0, Tue=+1, ..., Sat=+5, Sun=+6
+  const goToWeekDay = useCallback((dayIndex: number) => {
+    const [y, m, d] = weekStart.split("-").map(Number);
+    const base = new Date(y, m - 1, d);
+    const offset = dayIndex === 0 ? 6 : dayIndex - 1;
+    base.setDate(base.getDate() + offset);
+    const targetDate = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`;
+    if (targetDate >= userStartDate) {
+      setSelectedDate(targetDate);
+    }
+  }, [weekStart, userStartDate]);
+
+  // Quick-log save handler
+  const handleQuickLog = useCallback(async (logData: QuickLogData) => {
+    if (!user) return;
+    try {
+      const notes = logData.notes ?? null;
+      if (logData.type === "gym") {
+        await gymService.addSession(user.id, {
+          session_date: selectedDate,
+          notes,
+        });
+      } else if (logData.type === "run") {
+        await runService.addRun(user.id, {
+          run_date: selectedDate,
+          run_type: logData.runType!,
+          distance_miles: logData.distanceMiles!,
+          notes,
+        });
+      } else if (logData.type === "activity") {
+        await activityService.addActivity(user.id, {
+          activity_date: selectedDate,
+          activity_type: logData.activityType || "Activity",
+          activity_type_id: logData.activityTypeId ?? null,
+          duration_minutes: logData.durationMinutes ?? null,
+          notes,
+        });
+      }
+      hapticSuccess();
+      showToast(`${logData.type === "gym" ? "Gym session" : logData.type === "run" ? "Run" : "Activity"} logged`, "success");
+      // Invalidate focus data so completion flags update
+      mutate((key: string) => typeof key === "string" && key.startsWith("focus-data-"), undefined, { revalidate: true });
+      mutate((key: string) => typeof key === "string" && key.startsWith("dashboard-stats-"), undefined, { revalidate: true });
+    } catch {
+      showToast("Failed to save", "error");
+    }
+    setQuickLogType(null);
+  }, [user, selectedDate, showToast]);
+
   // Extract data from hook result
   const exercises = data?.exercises ?? [];
   const todayHasGym = data?.todayHasGym ?? false;
@@ -250,6 +295,8 @@ export default function FocusPage() {
     return totalGoal > 0 ? totalDone / totalGoal : 0;
   }, [exercisesWithGoals]);
 
+  const overallProgress = totalItems > 0 ? completedItems / totalItems : 0;
+
   const allComplete = !isFutureDate && totalItems > 0 && completedItems === totalItems;
   const prevAllCompleteRef = useRef(false);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -267,13 +314,14 @@ export default function FocusPage() {
   }
 
   return (
-    <motion.div className="space-y-6" variants={pageEnter} initial="hidden" animate="show">
+    <motion.div className="space-y-5" variants={pageEnter} initial="hidden" animate="show">
       <Celebration trigger={showCelebration && isToday} dateStr={selectedDate} />
-      {/* Header with Day Navigation */}
+
+      {/* ── Header ── */}
       <div className="flex items-center justify-between">
         <div>
           <Greeting email={user?.email} />
-          <h1 className="text-2xl font-bold">Focus</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Today</h1>
         </div>
         <DateNavigator
           selectedDate={selectedDate}
@@ -286,7 +334,7 @@ export default function FocusPage() {
         />
       </div>
 
-      {/* Streak Badges - only show for today */}
+      {/* ── Streak Badges ── */}
       {isToday && (hasRepGoals || hasWorkoutSchedule) && (
         <StreakBadges
           repsStreak={repsStreak}
@@ -298,43 +346,94 @@ export default function FocusPage() {
         />
       )}
 
-      {/* Weekly Plan Display */}
+      {/* ── Weekly Plan Strip ── */}
       <WeeklyPlanDisplay
         weekStart={weekStart}
         plan={effectiveWeekPlan}
         selectedDayIndex={selectedDayOfWeek}
         isCustomized={isWeekCustomized}
         onEditClick={() => setShowPlanEditor(true)}
+        onDayClick={goToWeekDay}
       />
 
       {hasAnyGoals ? (
         <>
-          {/* Activity Rings Progress */}
-          <div className={`rounded-xl border p-4 transition-colors duration-500 ${
-            allComplete
-              ? "border-green-500/20 bg-gradient-to-br from-green-500/15 to-green-500/5"
-              : "border-border bg-gradient-to-br from-primary/15 to-primary/5"
-          }`}>
-            <ActivityRings
-              repsProgress={repsProgress}
-              gymDone={todayHasGym}
-              runDone={todayHasRun}
-              totalItems={totalItems}
-              completedItems={completedItems}
-              isFutureDate={isFutureDate}
-              label={
-                isFutureDate
-                  ? undefined
-                  : isToday
-                  ? `${completedItems} of ${totalItems} complete`
-                  : `${completedItems} of ${totalItems} logged`
-              }
-            />
-          </div>
+          {/* ── Progress Summary Card ── */}
+          <motion.div
+            variants={staggerItem}
+            className={`relative overflow-hidden rounded-2xl p-5 transition-colors duration-500 ${
+              allComplete
+                ? "bg-gradient-to-br from-green-500 to-emerald-600"
+                : "bg-gradient-to-br from-blue-600 to-indigo-700 dark:from-blue-700 dark:to-indigo-800"
+            }`}
+          >
+            {/* Subtle decorative circle */}
+            <div className="absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/[0.07]" />
+            <div className="absolute -right-2 top-8 h-16 w-16 rounded-full bg-white/[0.05]" />
 
-          {/* Goals List */}
+            <div className="relative flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-white/70">
+                  {isFutureDate
+                    ? "Scheduled"
+                    : allComplete
+                    ? "All done"
+                    : isToday
+                    ? "Today's progress"
+                    : "Logged"
+                  }
+                </p>
+                <p className="mt-1 text-3xl font-bold tabular-nums text-white">
+                  {completedItems}<span className="text-lg font-medium text-white/50"> / {totalItems}</span>
+                </p>
+              </div>
+
+              {/* Circular progress ring */}
+              <div className="relative h-16 w-16">
+                <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
+                  <circle
+                    cx="32" cy="32" r="26"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.15)"
+                    strokeWidth="6"
+                  />
+                  <circle
+                    cx="32" cy="32" r="26"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 26}
+                    strokeDashoffset={2 * Math.PI * 26 * (1 - (isFutureDate ? 0 : Math.min(overallProgress, 1)))}
+                    className="transition-all duration-700"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  {allComplete ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-6 w-6 text-white">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                  ) : (
+                    <span className="text-sm font-bold text-white">
+                      {isFutureDate ? "0" : Math.round(overallProgress * 100)}%
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* ── Goals Cards ── */}
           <motion.div className="space-y-3" variants={staggerContainer} initial="hidden" animate="show">
-            {/* Rep Exercise Goals */}
+
+            {/* Section label */}
+            {exercisesWithGoals.length > 0 && (
+              <motion.p variants={staggerItem} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
+                Reps
+              </motion.p>
+            )}
+
+            {/* ── Rep Exercise Cards ── */}
             {exercisesWithGoals.map((exercise) => {
               const isComplete =
                 !isFutureDate && exercise.dailyGoal > 0 && exercise.todayReps >= exercise.dailyGoal;
@@ -349,458 +448,318 @@ export default function FocusPage() {
                   variants={staggerItem}
                   whileTap={{ scale: 0.97 }}
                   onClick={() => router.push(`/log/reps/${exercise.id}`)}
-                  className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
+                  className={`relative w-full overflow-hidden rounded-2xl p-4 text-left transition-all ${
+                    isComplete
+                      ? "bg-gradient-to-br from-green-500/15 to-emerald-500/10 dark:from-green-500/20 dark:to-emerald-500/10"
+                      : "bg-gradient-to-br from-blue-500/10 to-indigo-500/8 dark:from-blue-500/15 dark:to-indigo-500/10"
+                  }`}
                 >
-                  <div className="flex items-center gap-3">
-                    {/* Checkbox / Calendar icon */}
-                    <div
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                        isFutureDate
-                          ? "border-blue-500/50 bg-blue-500/10"
-                          : isComplete
-                          ? "border-green-500 bg-green-500"
-                          : "border-muted-foreground/30"
-                      }`}
-                    >
-                      {isFutureDate ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3 w-3 text-blue-500">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                        </svg>
-                      ) : isComplete ? (
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          strokeWidth={3}
-                          stroke="currentColor"
-                          className="h-3.5 w-3.5 text-white"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="m4.5 12.75 6 6 9-13.5"
-                          />
-                        </svg>
-                      ) : null}
+                  {/* Top row: name + controls */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {isComplete && (
+                        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-500">
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-3 w-3 text-white">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                          </svg>
+                        </div>
+                      )}
+                      <p className={`text-base font-semibold truncate ${isComplete ? "text-green-700 dark:text-green-300" : "text-foreground"}`}>
+                        {exercise.name}
+                      </p>
                     </div>
 
-                    {/* Content */}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <p
-                          className={`font-medium ${isComplete ? "text-muted-foreground line-through" : ""}`}
-                        >
-                          {exercise.name}
-                        </p>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {!isFutureDate && (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, -1); }}
-                              disabled={exercise.todayReps <= 0}
-                              className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 text-red-600 transition-all active:scale-95 disabled:opacity-30 dark:bg-red-950 dark:text-red-400"
-                              aria-label={`Decrease ${exercise.name} reps`}
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
-                              </svg>
-                            </button>
-                          )}
-                          <div
-                            className={`text-sm tabular-nums min-w-[4rem] text-center ${
-                              isFutureDate
-                                ? "text-blue-500"
-                                : isComplete
-                                ? "text-green-600 dark:text-green-400"
-                                : "text-muted-foreground"
-                            }`}
-                          >
-                            {isFutureDate ? `${exercise.dailyGoal} reps` : (
-                              <span className="inline-flex items-baseline gap-0.5">
-                                <TappableNumber
-                                  value={exercise.todayReps}
-                                  onChange={(v) => handleQuickReps(exercise.id, exercise.todayReps, v - exercise.todayReps)}
-                                  className="text-sm px-1"
-                                  label={`${exercise.name} reps`}
-                                />
-                                <span>/{exercise.dailyGoal}</span>
-                              </span>
-                            )}
-                          </div>
-                          {!isFutureDate && (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, +1); }}
-                              className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 text-green-600 transition-all active:scale-95 dark:bg-green-950 dark:text-green-400"
-                              aria-label={`Increase ${exercise.name} reps`}
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                              </svg>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {/* Progress bar - hide for future dates */}
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {!isFutureDate && (
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isComplete ? "bg-green-500" : "bg-blue-500"
-                            }`}
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, -1); }}
+                          disabled={exercise.todayReps <= 0}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/10 text-red-500 transition-all active:scale-90 disabled:opacity-25 dark:bg-red-500/15 dark:text-red-400"
+                          aria-label={`Decrease ${exercise.name} reps`}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
+                          </svg>
+                        </button>
+                      )}
+                      {!isFutureDate && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); hapticLight(); handleQuickReps(exercise.id, exercise.todayReps, +1); }}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-500/10 text-green-500 transition-all active:scale-90 dark:bg-green-500/15 dark:text-green-400"
+                          aria-label={`Increase ${exercise.name} reps`}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                          </svg>
+                        </button>
                       )}
                     </div>
                   </div>
+
+                  {/* Bottom row: large number + progress */}
+                  <div className="mt-3 flex items-end justify-between">
+                    <div className={`tabular-nums ${
+                      isFutureDate
+                        ? "text-blue-500 dark:text-blue-400"
+                        : isComplete
+                        ? "text-green-600 dark:text-green-400"
+                        : "text-foreground"
+                    }`}>
+                      {isFutureDate ? (
+                        <span className="text-2xl font-bold">{exercise.dailyGoal}<span className="ml-1 text-sm font-medium opacity-60">reps</span></span>
+                      ) : (
+                        <span className="inline-flex items-baseline gap-1">
+                          <TappableNumber
+                            value={exercise.todayReps}
+                            onChange={(v) => handleQuickReps(exercise.id, exercise.todayReps, v - exercise.todayReps)}
+                            className="text-2xl px-0.5"
+                            label={`${exercise.name} reps`}
+                          />
+                          <span className="text-sm font-medium opacity-50">/ {exercise.dailyGoal}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Chevron */}
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5 text-muted-foreground/50 shrink-0">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </div>
+
+                  {/* Progress bar */}
+                  {!isFutureDate && (
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.06]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isComplete ? "bg-green-500" : "bg-blue-500"
+                        }`}
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  )}
                 </motion.button>
               );
             })}
 
-            {/* Gym Goal - show if scheduled OR logged */}
+            {/* Workout section label */}
+            {(showGymItem || showRunItem || showActivityItem) && (
+              <motion.p variants={staggerItem} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1 pt-1">
+                Workouts
+              </motion.p>
+            )}
+
+            {/* ── Gym Card ── */}
             {showGymItem && (
               <motion.button
                 variants={staggerItem}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => router.push("/log/gym")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
+                onClick={() => isFutureDate ? undefined : setQuickLogType("gym")}
+                className={`relative w-full overflow-hidden rounded-2xl p-5 text-left transition-all ${
+                  !isFutureDate && todayHasGym
+                    ? "bg-gradient-to-br from-green-500/15 to-emerald-500/10 dark:from-green-500/20 dark:to-emerald-500/10"
+                    : "bg-gradient-to-br from-purple-500/12 to-violet-500/8 dark:from-purple-500/20 dark:to-violet-500/10"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  {/* Checkbox / Calendar icon */}
-                  <div
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                      isFutureDate
-                        ? "border-purple-500/50 bg-purple-500/10"
-                        : todayHasGym
-                        ? "border-green-500 bg-green-500"
-                        : "border-muted-foreground/30"
-                    }`}
-                  >
-                    {isFutureDate ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3 w-3 text-purple-500">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                      </svg>
-                    ) : todayHasGym ? (
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                      !isFutureDate && todayHasGym
+                        ? "bg-green-500/15 dark:bg-green-500/20"
+                        : "bg-purple-500/15 dark:bg-purple-500/20"
+                    }`}>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         fill="none"
                         viewBox="0 0 24 24"
-                        strokeWidth={3}
+                        strokeWidth={1.5}
                         stroke="currentColor"
-                        className="h-3.5 w-3.5 text-white"
+                        className={`h-5 w-5 ${!isFutureDate && todayHasGym ? "text-green-600 dark:text-green-400" : "text-purple-600 dark:text-purple-400"}`}
                       >
                         <path
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          d="m4.5 12.75 6 6 9-13.5"
+                          d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5"
                         />
                       </svg>
-                    ) : null}
-                  </div>
-
-                  {/* Content */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-purple-500/10">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            strokeWidth={1.5}
-                            stroke="currentColor"
-                            className="h-4 w-4 text-purple-500"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5"
-                            />
-                          </svg>
-                        </div>
-                        <p
-                          className={`font-medium ${!isFutureDate && todayHasGym ? "text-muted-foreground line-through" : ""}`}
-                        >
-                          Gym
-                        </p>
-                      </div>
-                      <p
-                        className={`text-sm tabular-nums ${
-                          isFutureDate
-                            ? "text-purple-500"
-                            : todayHasGym
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {isFutureDate ? "Scheduled" : todayHasGym ? "Done" : "Tap to log"}
+                    </div>
+                    <div>
+                      <p className={`text-base font-semibold ${!isFutureDate && todayHasGym ? "text-green-700 dark:text-green-300" : "text-foreground"}`}>
+                        Gym
+                      </p>
+                      <p className={`text-sm ${
+                        isFutureDate
+                          ? "text-purple-500 dark:text-purple-400"
+                          : todayHasGym
+                          ? "text-green-600/70 dark:text-green-400/70"
+                          : "text-muted-foreground"
+                      }`}>
+                        {isFutureDate ? "Scheduled" : todayHasGym ? "Completed" : "Tap to log session"}
                       </p>
                     </div>
-                    {/* Progress bar - hide for future dates */}
-                    {!isFutureDate && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            todayHasGym ? "bg-green-500" : "bg-purple-500"
-                          }`}
-                          style={{
-                            width: todayHasGym ? "100%" : "0%",
-                          }}
-                        />
-                      </div>
-                    )}
                   </div>
 
-                  {/* Arrow */}
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.5}
-                    stroke="currentColor"
-                    className="h-5 w-5 shrink-0 text-muted-foreground"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                    />
-                  </svg>
+                  <div className="flex items-center gap-2">
+                    {!isFutureDate && todayHasGym && (
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-green-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-3.5 w-3.5 text-white">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                      </div>
+                    )}
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5 text-muted-foreground/50">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </div>
                 </div>
               </motion.button>
             )}
 
-            {/* Run Goal - show if scheduled OR logged */}
+            {/* ── Run Card ── */}
             {showRunItem && (
               <motion.button
                 variants={staggerItem}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => router.push("/log/runs")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
+                onClick={() => isFutureDate ? undefined : setQuickLogType("run")}
+                className={`relative w-full overflow-hidden rounded-2xl p-5 text-left transition-all ${
+                  !isFutureDate && todayHasRun
+                    ? "bg-gradient-to-br from-green-500/15 to-emerald-500/10 dark:from-green-500/20 dark:to-emerald-500/10"
+                    : "bg-gradient-to-br from-emerald-500/12 to-teal-500/8 dark:from-emerald-500/20 dark:to-teal-500/10"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  {/* Checkbox / Calendar icon */}
-                  <div
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                      isFutureDate
-                        ? "border-green-500/50 bg-green-500/10"
-                        : todayHasRun
-                        ? "border-green-500 bg-green-500"
-                        : "border-muted-foreground/30"
-                    }`}
-                  >
-                    {isFutureDate ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3 w-3 text-green-500">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                      </svg>
-                    ) : todayHasRun ? (
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                      !isFutureDate && todayHasRun
+                        ? "bg-green-500/15 dark:bg-green-500/20"
+                        : "bg-emerald-500/15 dark:bg-emerald-500/20"
+                    }`}>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         fill="none"
                         viewBox="0 0 24 24"
-                        strokeWidth={3}
+                        strokeWidth={1.5}
                         stroke="currentColor"
-                        className="h-3.5 w-3.5 text-white"
+                        className={`h-5 w-5 ${!isFutureDate && todayHasRun ? "text-green-600 dark:text-green-400" : "text-emerald-600 dark:text-emerald-400"}`}
                       >
                         <path
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          d="m4.5 12.75 6 6 9-13.5"
+                          d="M15.59 14.37a6 6 0 0 1-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 0 0 6.16-12.12A14.98 14.98 0 0 0 9.631 8.41m5.96 5.96a14.926 14.926 0 0 1-5.841 2.58m-.119-8.54a6 6 0 0 0-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 0 0-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 0 1-2.448-2.448 14.9 14.9 0 0 1 .06-.312m-2.24 2.39a4.493 4.493 0 0 0-1.757 4.306 4.493 4.493 0 0 0 4.306-1.758M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z"
                         />
                       </svg>
-                    ) : null}
-                  </div>
-
-                  {/* Content */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-green-500/10">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            strokeWidth={1.5}
-                            stroke="currentColor"
-                            className="h-4 w-4 text-green-500"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M15.59 14.37a6 6 0 0 1-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 0 0 6.16-12.12A14.98 14.98 0 0 0 9.631 8.41m5.96 5.96a14.926 14.926 0 0 1-5.841 2.58m-.119-8.54a6 6 0 0 0-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 0 0-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 0 1-2.448-2.448 14.9 14.9 0 0 1 .06-.312m-2.24 2.39a4.493 4.493 0 0 0-1.757 4.306 4.493 4.493 0 0 0 4.306-1.758M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z"
-                            />
-                          </svg>
-                        </div>
-                        <p
-                          className={`font-medium ${!isFutureDate && todayHasRun ? "text-muted-foreground line-through" : ""}`}
-                        >
-                          Running
-                        </p>
-                      </div>
-                      <p
-                        className={`text-sm tabular-nums ${
-                          isFutureDate
-                            ? "text-green-500"
-                            : todayHasRun
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {isFutureDate ? "Scheduled" : todayHasRun ? "Done" : "Tap to log"}
+                    </div>
+                    <div>
+                      <p className={`text-base font-semibold ${!isFutureDate && todayHasRun ? "text-green-700 dark:text-green-300" : "text-foreground"}`}>
+                        Running
+                      </p>
+                      <p className={`text-sm ${
+                        isFutureDate
+                          ? "text-emerald-500 dark:text-emerald-400"
+                          : todayHasRun
+                          ? "text-green-600/70 dark:text-green-400/70"
+                          : "text-muted-foreground"
+                      }`}>
+                        {isFutureDate ? "Scheduled" : todayHasRun ? "Completed" : "Tap to log run"}
                       </p>
                     </div>
-                    {/* Progress bar - hide for future dates */}
-                    {!isFutureDate && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 bg-green-500`}
-                          style={{
-                            width: todayHasRun ? "100%" : "0%",
-                          }}
-                        />
-                      </div>
-                    )}
                   </div>
 
-                  {/* Arrow */}
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.5}
-                    stroke="currentColor"
-                    className="h-5 w-5 shrink-0 text-muted-foreground"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                    />
-                  </svg>
+                  <div className="flex items-center gap-2">
+                    {!isFutureDate && todayHasRun && (
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-green-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-3.5 w-3.5 text-white">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                      </div>
+                    )}
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5 text-muted-foreground/50">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </div>
                 </div>
               </motion.button>
             )}
 
-            {/* Activity Goal - show if scheduled OR logged */}
+            {/* ── Activity Card ── */}
             {showActivityItem && (
               <motion.button
                 variants={staggerItem}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => router.push("/log/activities")}
-                className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
+                onClick={() => isFutureDate ? undefined : setQuickLogType("activity")}
+                className={`relative w-full overflow-hidden rounded-2xl p-5 text-left transition-all ${
+                  !isFutureDate && todayHasActivity
+                    ? "bg-gradient-to-br from-green-500/15 to-emerald-500/10 dark:from-green-500/20 dark:to-emerald-500/10"
+                    : "bg-gradient-to-br from-sky-500/12 to-blue-500/8 dark:from-sky-500/20 dark:to-blue-500/10"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  {/* Checkbox / Calendar icon */}
-                  <div
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                      isFutureDate
-                        ? "border-blue-500/50 bg-blue-500/10"
-                        : todayHasActivity
-                        ? "border-green-500 bg-green-500"
-                        : "border-muted-foreground/30"
-                    }`}
-                  >
-                    {isFutureDate ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-3 w-3 text-blue-500">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                      </svg>
-                    ) : todayHasActivity ? (
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={3}
-                        stroke="currentColor"
-                        className="h-3.5 w-3.5 text-white"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="m4.5 12.75 6 6 9-13.5"
-                        />
-                      </svg>
-                    ) : null}
-                  </div>
-
-                  {/* Content */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/10 text-sm">
-                          {scheduledActivities.length > 0
-                            ? getActivityIcon(scheduledActivities[0])
-                            : "⚡"}
-                        </div>
-                        <p
-                          className={`font-medium ${!isFutureDate && todayHasActivity ? "text-muted-foreground line-through" : ""}`}
-                        >
-                          {scheduledActivities.length > 0 && scheduledActivities[0].name
-                            ? scheduledActivities[0].name
-                            : "Activity"}
-                        </p>
-                      </div>
-                      <p
-                        className={`text-sm tabular-nums ${
-                          isFutureDate
-                            ? "text-blue-500"
-                            : todayHasActivity
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {isFutureDate ? "Scheduled" : todayHasActivity ? "Done" : "Tap to log"}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-lg ${
+                      !isFutureDate && todayHasActivity
+                        ? "bg-green-500/15 dark:bg-green-500/20"
+                        : "bg-sky-500/15 dark:bg-sky-500/20"
+                    }`}>
+                      {scheduledActivities.length > 0
+                        ? getActivityIcon(scheduledActivities[0])
+                        : "⚡"}
+                    </div>
+                    <div>
+                      <p className={`text-base font-semibold ${!isFutureDate && todayHasActivity ? "text-green-700 dark:text-green-300" : "text-foreground"}`}>
+                        {scheduledActivities.length > 0 && scheduledActivities[0].name
+                          ? scheduledActivities[0].name
+                          : "Activity"}
+                      </p>
+                      <p className={`text-sm ${
+                        isFutureDate
+                          ? "text-sky-500 dark:text-sky-400"
+                          : todayHasActivity
+                          ? "text-green-600/70 dark:text-green-400/70"
+                          : "text-muted-foreground"
+                      }`}>
+                        {isFutureDate ? "Scheduled" : todayHasActivity ? "Completed" : "Tap to log activity"}
                       </p>
                     </div>
-                    {/* Progress bar - hide for future dates */}
-                    {!isFutureDate && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 bg-blue-500`}
-                          style={{
-                            width: todayHasActivity ? "100%" : "0%",
-                          }}
-                        />
-                      </div>
-                    )}
                   </div>
 
-                  {/* Arrow */}
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.5}
-                    stroke="currentColor"
-                    className="h-5 w-5 shrink-0 text-muted-foreground"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                    />
-                  </svg>
+                  <div className="flex items-center gap-2">
+                    {!isFutureDate && todayHasActivity && (
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-green-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="h-3.5 w-3.5 text-white">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                      </div>
+                    )}
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5 text-muted-foreground/50">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </div>
                 </div>
               </motion.button>
             )}
 
-            {/* Rest Day Message - only show if no workouts scheduled AND no logged activities */}
+            {/* ── Rest Day ── */}
             {isRestDay && !isFutureDate && workoutItemCount === 0 && (
-              <div className="rounded-xl border border-border bg-card p-4 text-center">
-                <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5">
+              <motion.div
+                variants={staggerItem}
+                className="rounded-2xl bg-gradient-to-br from-slate-500/8 to-gray-500/5 dark:from-slate-500/15 dark:to-gray-500/8 p-5 text-center"
+              >
+                <div className="flex flex-col items-center gap-1.5 text-muted-foreground">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-6 w-6 opacity-60">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
                   </svg>
-                  <span className="text-sm font-medium">Rest Day - No workout scheduled</span>
+                  <span className="text-sm font-medium">Rest Day</span>
+                  <span className="text-xs opacity-60">No workout scheduled</span>
                 </div>
-              </div>
+              </motion.div>
             )}
           </motion.div>
         </>
       ) : (
-        /* Empty State */
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-16 text-center">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+        /* ── Empty State ── */
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/8 to-indigo-500/5 dark:from-blue-500/15 dark:to-indigo-500/8 px-6 py-16 text-center">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
@@ -816,13 +775,13 @@ export default function FocusPage() {
               />
             </svg>
           </div>
-          <h3 className="mb-2 text-lg font-semibold">No goals set yet</h3>
+          <h3 className="mb-2 text-lg font-bold">No goals set yet</h3>
           <p className="mb-6 max-w-xs text-sm text-muted-foreground">
             Set up your weekly workout plan and rep goals to see your daily targets here.
           </p>
           <button
             onClick={() => setShowPlanEditor(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-95"
           >
             Set up weekly plan
             <svg
@@ -841,6 +800,26 @@ export default function FocusPage() {
             </svg>
           </button>
         </div>
+      )}
+
+      {/* Quick Log Modal */}
+      {quickLogType && (
+        <QuickLogModal
+          type={quickLogType}
+          date={selectedDate}
+          activityName={
+            quickLogType === "activity" && scheduledActivities.length > 0
+              ? scheduledActivities[0].name || undefined
+              : undefined
+          }
+          activityIcon={
+            quickLogType === "activity" && scheduledActivities.length > 0
+              ? getActivityIcon(scheduledActivities[0])
+              : undefined
+          }
+          onSave={handleQuickLog}
+          onClose={() => setQuickLogType(null)}
+        />
       )}
 
       {/* Weekly Plan Editor Modal */}
