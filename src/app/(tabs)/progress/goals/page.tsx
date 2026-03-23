@@ -7,8 +7,8 @@ import { useLocalDate, getWeekStartDate, DAY_NAMES, WEEK_DISPLAY_ORDER } from "@
 import { useProgressGoals, useDefaultTemplate } from "@/hooks/data";
 import { DEFAULT_WEEK_TEMPLATE } from "@/lib/schemas";
 import type { DayPlan } from "@/lib/schemas";
-import { ProgressSkeleton } from "@/components/Skeleton";
-import { WeeklyPlanEditor } from "@/components/WeeklyPlanEditor";
+import { ProgressSkeleton } from "@/components/ui/Skeleton";
+import { WeeklyPlanEditor } from "@/components/weekly-plan";
 import { StatsGoalsNav } from "@/components/progress/StatsGoalsNav";
 import type { FitnessGoal } from "@/lib/supabase/types";
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { DayPicker, formatScheduledDays } from "@/components/DayPicker";
+import { DayPicker, formatScheduledDays } from "@/components/ui/DayPicker";
 import type { FitnessGoal } from "@/lib/supabase/types";
 import { useFitnessGoalMutations } from "@/hooks/data";
 

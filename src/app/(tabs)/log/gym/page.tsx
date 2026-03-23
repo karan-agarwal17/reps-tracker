@@ -4,11 +4,13 @@ import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { useGymSessions } from "@/hooks/data";
-import { ListPageSkeleton } from "@/components/Skeleton";
-import { SwipeableItem } from "@/components/SwipeableItem";
-import { useToast } from "@/components/Toast";
+import { ListPageSkeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { getHumanError } from "@/lib/errors";
-import { Modal } from "@/components/Modal";
+import { Modal } from "@/components/ui/Modal";
+
+import GymFormModal from "./_components/GymFormModal";
+import GymSessionList from "./_components/GymSessionList";
 
 type FilterPeriod = "week" | "month" | "year";
 
@@ -32,7 +34,6 @@ export default function GymPage() {
   const [saving, setSaving] = useState(false);
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
   const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
   const { showToast } = useToast();
@@ -65,19 +66,15 @@ export default function GymPage() {
   };
 
   const handleDeleteSession = useCallback((id: string) => {
-    // Cancel any existing pending delete
     if (pendingDeleteRef.current) {
       clearTimeout(pendingDeleteRef.current.timeout);
-      // Execute the previous pending delete immediately
       const prevId = pendingDeleteRef.current.id;
       deleteSessionMutation(prevId);
     }
 
-    // Hide from UI immediately
     setHiddenIds((prev) => new Set(prev).add(id));
     setDeleteId(null);
 
-    // Set timeout for actual delete
     const timeout = setTimeout(() => {
       deleteSessionMutation(id);
       setHiddenIds((prev) => {
@@ -90,7 +87,6 @@ export default function GymPage() {
 
     pendingDeleteRef.current = { id, timeout };
 
-    // Show undo toast
     showToast("Session deleted", "undo", {
       duration: 5000,
       onUndo: () => {
@@ -125,16 +121,6 @@ export default function GymPage() {
     week: "Week",
     month: "Month",
     year: "Year",
-  };
-
-  const formatDate = (dateStr: string) => {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
   };
 
   if (loading) {
@@ -209,140 +195,46 @@ export default function GymPage() {
 
       {/* Session list */}
       <section>
-        {sessions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-purple-500/10">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-purple-500">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 7.5h-.75a1.5 1.5 0 0 0-1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5h.75m10.5-9h.75a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-.75M6.75 7.5v9m10.5-9v9m-10.5-4.5h10.5" />
-              </svg>
-            </div>
-            <h3 className="mb-1 text-base font-semibold">No gym sessions yet</h3>
-            <p className="mb-4 text-sm text-muted-foreground">Log your workouts to track progress.</p>
-            <button
-              type="button"
-              onClick={() => { setNewSessionDate(localDate); setShowAddModal(true); }}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Log Workout
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {sessions.map((session) => (
-              <SwipeableItem key={session.id} onDelete={() => setDeleteId(session.id)}>
-                <div
-                  onClick={() => setEditingSession({ id: session.id, date: session.session_date, notes: session.notes || "" })}
-                  className="flex cursor-pointer items-start justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted/50">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-card-foreground">{formatDate(session.session_date)}</span>
-                      {session.session_date === localDate && (
-                        <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                          Today
-                        </span>
-                      )}
-                    </div>
-                    {session.notes && (
-                      <p className="mt-1 text-sm text-muted-foreground">{session.notes}</p>
-                    )}
-                  </div>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-950">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-4 w-4 text-purple-600 dark:text-purple-400">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                    </svg>
-                  </div>
-                </div>
-              </SwipeableItem>
-            ))}
-          </div>
-        )}
+        <GymSessionList
+          sessions={sessions}
+          localDate={localDate}
+          onEdit={setEditingSession}
+          onDelete={(id) => setDeleteId(id)}
+          onAddClick={() => { setNewSessionDate(localDate); setShowAddModal(true); }}
+        />
       </section>
 
       {/* Add Modal */}
-      <Modal open={showAddModal} onClose={() => { setShowAddModal(false); setNewSessionNotes(""); }} title="Log Gym Session">
-        <div className="mb-4">
-          <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
-          <input
-            type="date"
-            value={newSessionDate}
-            onChange={(e) => setNewSessionDate(e.target.value)}
-            max={localDate}
-            className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-        <div className="mb-4">
-          <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
-          <textarea
-            value={newSessionNotes}
-            onChange={(e) => setNewSessionNotes(e.target.value)}
-            placeholder="What did you work on?"
-            rows={3}
-            className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={() => { setShowAddModal(false); setNewSessionNotes(""); }}
-            className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleAddSession}
-            disabled={!newSessionDate || addingSession}
-            className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-          >
-            {addingSession ? "Saving..." : "Log Session"}
-          </button>
-        </div>
-      </Modal>
+      <GymFormModal
+        open={showAddModal}
+        onClose={() => { setShowAddModal(false); setNewSessionNotes(""); }}
+        title="Log Gym Session"
+        date={newSessionDate}
+        onDateChange={setNewSessionDate}
+        maxDate={localDate}
+        notes={newSessionNotes}
+        onNotesChange={setNewSessionNotes}
+        onSubmit={handleAddSession}
+        submitLabel="Log Session"
+        submitting={addingSession}
+      />
 
       {/* Edit Modal */}
-      <Modal open={!!editingSession} onClose={() => setEditingSession(null)} title="Edit Session">
-        {editingSession && (
-          <>
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Date</label>
-              <input
-                type="date"
-                value={editingSession.date}
-                onChange={(e) => setEditingSession({ ...editingSession, date: e.target.value })}
-                max={localDate}
-                className="h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div className="mb-4">
-              <label className="mb-2 block text-sm font-medium text-muted-foreground">Notes (optional)</label>
-              <textarea
-                value={editingSession.notes}
-                onChange={(e) => setEditingSession({ ...editingSession, notes: e.target.value })}
-                placeholder="What did you work on?"
-                rows={3}
-                className="w-full rounded-xl border border-border bg-background px-4 py-3 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setEditingSession(null)}
-                className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleUpdateSession}
-                disabled={!editingSession.date || saving}
-                className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
-          </>
-        )}
-      </Modal>
+      {editingSession && (
+        <GymFormModal
+          open={!!editingSession}
+          onClose={() => setEditingSession(null)}
+          title="Edit Session"
+          date={editingSession.date}
+          onDateChange={(date) => setEditingSession({ ...editingSession, date })}
+          maxDate={localDate}
+          notes={editingSession.notes}
+          onNotesChange={(notes) => setEditingSession({ ...editingSession, notes })}
+          onSubmit={handleUpdateSession}
+          submitLabel="Save Changes"
+          submitting={saving}
+        />
+      )}
 
       {/* Delete Modal */}
       <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Session?">

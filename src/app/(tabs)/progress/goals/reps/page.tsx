@@ -8,10 +8,10 @@ import { useProgressGoals, cacheKeys } from "@/hooks/data";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate } from "@/hooks/useLocalDate";
 import { exerciseService } from "@/lib/services";
-import { ProgressSkeleton } from "@/components/Skeleton";
-import { Modal } from "@/components/Modal";
-import { SwipeableItem } from "@/components/SwipeableItem";
-import { useToast } from "@/components/Toast";
+import { ProgressSkeleton } from "@/components/ui/Skeleton";
+import { Modal } from "@/components/ui/Modal";
+import { SwipeableItem } from "@/components/ui/SwipeableItem";
+import { useToast } from "@/components/ui/Toast";
 import { getHumanError } from "@/lib/errors";
 import type { CreateExerciseInput } from "@/lib/schemas/exercises";
 

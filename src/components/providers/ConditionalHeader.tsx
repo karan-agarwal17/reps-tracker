@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import Header from "./Header";
+import Header from "../header";
 
 // Only show the app header (Fitness Tracker + user icon) on main tab pages
 const MAIN_PAGES = ["/focus", "/log", "/progress", "/progress/goals", "/stats"];

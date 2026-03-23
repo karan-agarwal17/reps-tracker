@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useProgressGoals, useRepGoalMutations } from "@/hooks/data";
-import { ProgressSkeleton } from "@/components/Skeleton";
+import { ProgressSkeleton } from "@/components/ui/Skeleton";
 
 export default function RepGoalDetailPage() {
   const router = useRouter();

@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useMemo, useRef, useCallback } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRepsPage } from "@/hooks/data";
-import { ExerciseCardSkeleton } from "@/components/Skeleton";
-import { SwipeableItem } from "@/components/SwipeableItem";
-import { useToast } from "@/components/Toast";
+import { ExerciseCardSkeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { getHumanError } from "@/lib/errors";
-import { Modal } from "@/components/Modal";
+import { Modal } from "@/components/ui/Modal";
+
+import ExerciseGrid from "./_components/ExerciseGrid";
 
 type FilterPeriod = "today" | "week" | "month" | "year";
 
@@ -24,7 +24,6 @@ export default function RepsPage() {
   const [addingExercise, setAddingExercise] = useState(false);
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
   const pendingDeleteRef = useRef<{ id: string; timeout: ReturnType<typeof setTimeout> } | null>(null);
   const { showToast } = useToast();
@@ -275,60 +274,12 @@ export default function RepsPage() {
 
       {/* Exercise list */}
       <section>
-        {exercises.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-500/10">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-7 w-7 text-blue-500">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
-              </svg>
-            </div>
-            <h3 className="mb-1 text-base font-semibold">No exercises yet</h3>
-            <p className="mb-4 text-sm text-muted-foreground">Add exercises to start tracking your reps.</p>
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Add Exercise
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {exercises.map((exercise) => (
-              <SwipeableItem key={exercise.id} onDelete={() => setDeleteId(exercise.id)}>
-                <Link
-                  href={`/log/reps/${exercise.id}`}
-                  className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-4 transition-colors hover:bg-muted"
-                >
-                  <span className="font-medium text-card-foreground">
-                    {exercise.name}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <span className="text-lg font-semibold tabular-nums text-primary">
-                        {(totals[exercise.id] || 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={2}
-                      stroke="currentColor"
-                      className="h-4 w-4 text-muted-foreground"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                      />
-                    </svg>
-                  </div>
-                </Link>
-              </SwipeableItem>
-            ))}
-          </div>
-        )}
+        <ExerciseGrid
+          exercises={exercises}
+          totals={totals}
+          onDelete={(id) => setDeleteId(id)}
+          onAddClick={() => setShowAddModal(true)}
+        />
       </section>
 
       {/* Add Modal */}

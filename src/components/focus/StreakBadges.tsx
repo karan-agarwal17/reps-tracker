@@ -1,6 +1,6 @@
 "use client";
 
-import StreakFlame from "@/components/StreakFlame";
+import StreakFlame from "@/components/focus/StreakFlame";
 
 interface StreakBadgesProps {
   repsStreak: number;

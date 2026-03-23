@@ -11,6 +11,7 @@ import { getWeekStartDate } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { RepositoryError } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
+import { calculateBestStreak, calculateCurrentStreakFromDates } from "./streakService";
 import { supabase } from "@/lib/supabase/client";
 import type { Exercise, Goal, FitnessGoal, DateRange } from "@/lib/schemas";
 
@@ -294,46 +295,13 @@ class ProgressServiceClass {
       if (isGoalCompletedOnDate(dateStr)) goalCompletedDaysSet.add(dateStr);
     });
 
+    const bestStreak = calculateBestStreak(goalCompletedDaysSet);
+    const currentStreak = calculateCurrentStreakFromDates(
+      localDate,
+      goalCompletedDaysSet,
+      isGoalCompletedOnDate
+    );
     const sortedDates = Array.from(goalCompletedDaysSet).sort();
-    let bestStreak = 0;
-    let tempStreak = 0;
-
-    for (let i = 0; i < sortedDates.length; i++) {
-      if (i === 0) {
-        tempStreak = 1;
-      } else {
-        const prevDate = new Date(sortedDates[i - 1]);
-        const currDate = new Date(sortedDates[i]);
-        const diffDays = Math.floor((currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
-        tempStreak = diffDays === 1 ? tempStreak + 1 : 1;
-      }
-      bestStreak = Math.max(bestStreak, tempStreak);
-    }
-
-    // Current streak
-    const today = localDate;
-    const [ty, tm, td] = today.split("-").map(Number);
-    const yesterdayDate = new Date(ty, tm - 1, td);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterday = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(2, "0")}-${String(yesterdayDate.getDate()).padStart(2, "0")}`;
-
-    let currentStreak = 0;
-    if (isGoalCompletedOnDate(today) || isGoalCompletedOnDate(yesterday)) {
-      currentStreak = 1;
-      let checkDate = isGoalCompletedOnDate(today) ? today : yesterday;
-      while (true) {
-        const [cy, cm, cd] = checkDate.split("-").map(Number);
-        const d = new Date(cy, cm - 1, cd);
-        d.setDate(d.getDate() - 1);
-        const prevDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-        if (goalCompletedDaysSet.has(prevDateStr)) {
-          currentStreak++;
-          checkDate = prevDateStr;
-        } else {
-          break;
-        }
-      }
-    }
 
     return {
       data: {

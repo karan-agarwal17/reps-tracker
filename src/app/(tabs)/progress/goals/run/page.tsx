@@ -1,7 +1,7 @@
 "use client";
 
 import { useProgressGoals } from "@/hooks/data";
-import { ProgressSkeleton } from "@/components/Skeleton";
+import { ProgressSkeleton } from "@/components/ui/Skeleton";
 import { ScheduleEditor } from "@/components/progress/ScheduleEditor";
 
 export default function RunGoalPage() {

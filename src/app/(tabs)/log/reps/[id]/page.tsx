@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
 import { useExerciseDetail } from "@/hooks/data";
-import { Skeleton } from "@/components/Skeleton";
-import TappableNumber from "@/components/TappableNumber";
+import { Skeleton } from "@/components/ui/Skeleton";
+import TappableNumber from "@/components/ui/TappableNumber";
 import { getHumanError } from "@/lib/errors";
 import { hapticLight } from "@/lib/haptics";
 

@@ -7,7 +7,7 @@ import {
   syncPendingOperations,
   setupOfflineSyncListeners,
 } from "@/lib/offline/offlineSync";
-import { useToast } from "@/components/Toast";
+import { useToast } from "@/components/ui/Toast";
 
 interface OfflineContextValue {
   isOffline: boolean;

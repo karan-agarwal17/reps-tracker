@@ -4,7 +4,7 @@ import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useLocalDate, getPreviousDay, getNextDay } from "@/hooks/useLocalDate";
 import { useDashboardStats } from "@/hooks/data";
-import DateNavigator from "@/components/DateNavigator";
+import DateNavigator from "@/components/focus/DateNavigator";
 
 type Period = "day" | "week" | "month";
 

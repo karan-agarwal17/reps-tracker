@@ -1,11 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import TabBar from "@/components/TabBar";
-import ConditionalHeader from "@/components/ConditionalHeader";
-import AuthGuard from "@/components/AuthGuard";
-import { OfflineProvider } from "@/components/OfflineProvider";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
+import TabBar from "@/components/layout/TabBar";
+import ConditionalHeader from "@/components/providers/ConditionalHeader";
+import AuthGuard from "@/components/providers/AuthGuard";
+import { OfflineProvider } from "@/components/providers/OfflineProvider";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 // Pages where the full Header is shown (it handles its own safe-area top padding)
 const HEADER_PAGES = ["/focus", "/log", "/progress", "/progress/goals", "/stats"];

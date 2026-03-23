@@ -12,6 +12,7 @@ import { getWeekStartDate, getDayOfWeek } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
 import { weeklyPlanService } from "./weeklyPlanService";
+import { countStreakBackward, getPreviousDate, getDateMinusDays } from "./streakService";
 import type { Exercise, Goal, FitnessGoal, DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 
@@ -263,7 +264,7 @@ class FocusServiceClass {
     }
 
     // Fetch historical rep data (last 60 days)
-    const sixtyDaysAgo = this.getDateMinusDays(localDate, 60);
+    const sixtyDaysAgo = getDateMinusDays(localDate, 60);
     const historicalRepsResult = await dailyTotalsRepository.findByLogDateRange(userId, {
       start: sixtyDaysAgo,
       end: localDate,
@@ -286,7 +287,7 @@ class FocusServiceClass {
       return totalReps >= totalDailyRepsRequired;
     };
 
-    return this.countStreakBackward(localDate, userStartDate, isRepsCompleteOnDate);
+    return countStreakBackward(localDate, userStartDate, isRepsCompleteOnDate);
   }
 
   /**
@@ -298,7 +299,7 @@ class FocusServiceClass {
     userStartDate: string
   ): Promise<Result<number>> {
     // Fetch historical workout data and weekly plans (last 60 days)
-    const sixtyDaysAgo = this.getDateMinusDays(localDate, 60);
+    const sixtyDaysAgo = getDateMinusDays(localDate, 60);
 
     const [
       historicalGym,
@@ -346,61 +347,9 @@ class FocusServiceClass {
       return this.isDayPlanComplete(dayPlan, hasGym, hasRun, hasActivity);
     };
 
-    return this.countStreakBackward(localDate, userStartDate, isWorkoutCompleteOnDate);
+    return countStreakBackward(localDate, userStartDate, isWorkoutCompleteOnDate);
   }
 
-  /**
-   * Count streak backward from today
-   */
-  private countStreakBackward(
-    localDate: string,
-    userStartDate: string,
-    isCompleteOnDate: (dateStr: string) => boolean
-  ): Result<number> {
-    let streak = 0;
-    const today = localDate;
-    const yesterday = this.getPreviousDate(today);
-
-    const todayComplete = isCompleteOnDate(today);
-    const yesterdayComplete = isCompleteOnDate(yesterday);
-
-    if (todayComplete || yesterdayComplete) {
-      streak = todayComplete ? 1 : 0;
-      let checkDate = todayComplete ? today : yesterday;
-
-      if (!todayComplete && yesterdayComplete) {
-        streak = 1;
-      }
-
-      // Count backwards
-      while (true) {
-        const prevDateStr = this.getPreviousDate(checkDate);
-        if (prevDateStr < userStartDate) break;
-        if (isCompleteOnDate(prevDateStr)) {
-          streak++;
-          checkDate = prevDateStr;
-        } else {
-          break;
-        }
-      }
-    }
-
-    return { data: streak, error: null };
-  }
-
-  private getPreviousDate(dateStr: string): string {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() - 1);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  }
-
-  private getDateMinusDays(dateStr: string, days: number): string {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() - days);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  }
 }
 
 export const focusService = new FocusServiceClass();
