@@ -51,7 +51,6 @@ export function WeeklyPlanEditor({
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const { showToast } = useToast();
 
-  // Load activity types
   useEffect(() => {
     if (user) {
       activityService.getActivityTypes(user.id).then((result) => {
@@ -62,14 +61,12 @@ export function WeeklyPlanEditor({
     }
   }, [user]);
 
-  // Sync with currentPlan when it changes
   useEffect(() => {
     queueMicrotask(() =>
       setEditedPlan(currentPlan.map((day) => [...day]) as DayPlansArray)
     );
   }, [currentPlan]);
 
-  // Configure sensors for drag and drop
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -84,7 +81,6 @@ export function WeeklyPlanEditor({
     })
   );
 
-  // Find which day an item belongs to
   const findItemDay = useCallback((itemId: string): number => {
     for (let i = 0; i < editedPlan.length; i++) {
       if (editedPlan[i].some((item) => item.id === itemId)) {
@@ -94,7 +90,6 @@ export function WeeklyPlanEditor({
     return -1;
   }, [editedPlan]);
 
-  // Handle drag start
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
     const dayIndex = findItemDay(active.id as string);
@@ -106,7 +101,6 @@ export function WeeklyPlanEditor({
     }
   };
 
-  // Handle drag end
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     setActiveItem(null);
@@ -119,35 +113,31 @@ export function WeeklyPlanEditor({
     const sourceDayIndex = findItemDay(activeId);
     if (sourceDayIndex < 0) return;
 
-    // Check if dropped on a day column
-    const dayColumn = document.querySelector(`[data-day="${overId}"]`);
-    let targetDayIndex = dayColumn ? parseInt(overId) : findItemDay(overId);
-
-    // If dropped on another item, find that item's day
-    if (targetDayIndex < 0) {
+    let targetDayIndex = -1;
+    if (overId.startsWith("day-")) {
+      targetDayIndex = parseInt(overId.slice(4), 10);
+    } else {
       targetDayIndex = findItemDay(overId);
     }
 
-    if (targetDayIndex < 0 || sourceDayIndex === targetDayIndex) {
-      // Reorder within same day
-      if (sourceDayIndex >= 0) {
-        const sourceItems = [...editedPlan[sourceDayIndex]];
-        const activeIndex = sourceItems.findIndex((i) => i.id === activeId);
-        const overIndex = sourceItems.findIndex((i) => i.id === overId);
+    if (targetDayIndex < 0) return;
 
-        if (activeIndex !== overIndex && overIndex >= 0) {
-          const [removed] = sourceItems.splice(activeIndex, 1);
-          sourceItems.splice(overIndex, 0, removed);
+    if (sourceDayIndex === targetDayIndex) {
+      const sourceItems = [...editedPlan[sourceDayIndex]];
+      const activeIndex = sourceItems.findIndex((i) => i.id === activeId);
+      const overIndex = sourceItems.findIndex((i) => i.id === overId);
 
-          const newPlan = [...editedPlan] as DayPlansArray;
-          newPlan[sourceDayIndex] = sourceItems;
-          setEditedPlan(newPlan);
-        }
+      if (overIndex >= 0 && activeIndex !== overIndex) {
+        const [removed] = sourceItems.splice(activeIndex, 1);
+        sourceItems.splice(overIndex, 0, removed);
+
+        const newPlan = [...editedPlan] as DayPlansArray;
+        newPlan[sourceDayIndex] = sourceItems;
+        setEditedPlan(newPlan);
       }
       return;
     }
 
-    // Move to different day
     const sourceItems = [...editedPlan[sourceDayIndex]];
     const targetItems = [...editedPlan[targetDayIndex]];
 
@@ -155,7 +145,13 @@ export function WeeklyPlanEditor({
     if (itemIndex < 0) return;
 
     const [movedItem] = sourceItems.splice(itemIndex, 1);
-    targetItems.push(movedItem);
+
+    const overIndexInTarget = targetItems.findIndex((i) => i.id === overId);
+    if (overIndexInTarget >= 0) {
+      targetItems.splice(overIndexInTarget, 0, movedItem);
+    } else {
+      targetItems.push(movedItem);
+    }
 
     const newPlan = [...editedPlan] as DayPlansArray;
     newPlan[sourceDayIndex] = sourceItems;
@@ -163,7 +159,6 @@ export function WeeklyPlanEditor({
     setEditedPlan(newPlan);
   };
 
-  // Handle adding a new item
   const handleAddItem = (type: PlanItemType, activityTypeId?: string, activityName?: string) => {
     if (addingToDay === null) return;
 
@@ -174,14 +169,12 @@ export function WeeklyPlanEditor({
     setAddingToDay(null);
   };
 
-  // Handle deleting an item
   const handleDeleteItem = (dayIndex: number, itemId: string) => {
     const newPlan = [...editedPlan] as DayPlansArray;
     newPlan[dayIndex] = newPlan[dayIndex].filter((i) => i.id !== itemId);
     setEditedPlan(newPlan);
   };
 
-  // Handle save
   const handleSave = async () => {
     setIsSaving(true);
     setSaveError(null);
@@ -197,7 +190,6 @@ export function WeeklyPlanEditor({
     setIsSaving(false);
   };
 
-  // Handle revert
   const handleRevert = async () => {
     setIsSaving(true);
     const success = await onRevert();
@@ -207,10 +199,8 @@ export function WeeklyPlanEditor({
     }
   };
 
-  // Check for changes
   const hasChanges = JSON.stringify(editedPlan) !== JSON.stringify(currentPlan);
 
-  // Guarded close — prompts if there are unsaved changes
   const handleClose = () => {
     if (hasChanges) {
       setShowDiscardConfirm(true);
@@ -219,7 +209,6 @@ export function WeeklyPlanEditor({
     }
   };
 
-  // Get week dates starting from Monday (weekStart), producing Mon-Sun
   const getWeekDates = (): Date[] => {
     const [y, m, d] = weekStart.split("-").map(Number);
     const dates: Date[] = [];
@@ -235,28 +224,33 @@ export function WeeklyPlanEditor({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Format week range for display
   const formatWeekRange = () => {
     const start = weekDates[0];
     const end = weekDates[6];
     const formatDate = (date: Date) =>
       date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    return `${formatDate(start)} - ${formatDate(end)}`;
+    return `${formatDate(start)} – ${formatDate(end)}`;
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-2 overflow-y-auto">
-      <div className="w-full max-w-4xl my-4 rounded-2xl border border-border bg-card shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl border border-border bg-card shadow-xl sm:rounded-3xl">
+        {/* Drag handle (mobile) */}
+        <div className="flex justify-center pt-2 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+        </div>
+
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border p-4">
+        <div className="flex items-center justify-between px-4 pt-3 pb-3 sm:pt-4">
           <div>
-            <h3 className="text-lg font-semibold">Edit Week Plan</h3>
-            <p className="text-sm text-muted-foreground">{formatWeekRange()}</p>
+            <h3 className="text-base font-semibold">Edit Week Plan</h3>
+            <p className="text-xs text-muted-foreground">{formatWeekRange()}</p>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Close"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="h-5 w-5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -264,17 +258,17 @@ export function WeeklyPlanEditor({
           </button>
         </div>
 
-        {/* Calendar Grid */}
-        <div className="p-4">
+        {/* Day rows (scrollable) */}
+        <div className="flex-1 overflow-y-auto px-4 pb-2">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <div className="grid grid-cols-7 gap-2">
+            <div className="space-y-2">
               {WEEK_DISPLAY_ORDER.map((planIndex, displayPos) => {
-                const date = weekDates[displayPos]; // weekDates is Mon-Sun
+                const date = weekDates[displayPos];
                 const isToday = date.getTime() === today.getTime();
                 return (
                   <DayColumn
@@ -291,31 +285,31 @@ export function WeeklyPlanEditor({
               })}
             </div>
 
-            {/* Drag overlay */}
             <DragOverlay>
               {activeItem && <ItemOverlay item={activeItem} />}
             </DragOverlay>
           </DndContext>
 
           {/* Legend */}
-          <div className="mt-4 flex flex-wrap gap-3 justify-center">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pb-1">
             <div className="flex items-center gap-1.5">
-              <div className="h-3 w-3 rounded bg-purple-500" />
-              <span className="text-xs text-muted-foreground">Gym</span>
+              <div className="h-2.5 w-2.5 rounded-full bg-purple-500" />
+              <span className="text-[11px] text-muted-foreground">Gym</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="h-3 w-3 rounded bg-green-500" />
-              <span className="text-xs text-muted-foreground">Run</span>
+              <div className="h-2.5 w-2.5 rounded-full bg-green-500" />
+              <span className="text-[11px] text-muted-foreground">Run</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="h-3 w-3 rounded bg-blue-500" />
-              <span className="text-xs text-muted-foreground">Activity</span>
+              <div className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+              <span className="text-[11px] text-muted-foreground">Activity</span>
             </div>
+            <span className="text-[11px] text-muted-foreground">· Drag chips between days</span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="border-t border-border p-4 space-y-2">
+        <div className="border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2">
           {saveError && (
             <p className="text-sm text-red-500 text-center">{saveError}</p>
           )}

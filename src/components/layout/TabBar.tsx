@@ -75,11 +75,17 @@ export default function TabBar() {
   const pathname = usePathname();
 
   return (
-    <nav
-      className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-5 pb-[max(12px,env(safe-area-inset-bottom))]"
-      aria-label="Main navigation"
-    >
-      <div className="glass noise relative flex w-full max-w-xs items-center justify-around rounded-[var(--r-xl)] px-1 py-1 shadow-lg shadow-black/10">
+    <>
+      {/* Backdrop fade — hides page content scrolling behind the floating pill */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(6.5rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-background via-background/85 to-transparent"
+      />
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-5 pb-[max(12px,env(safe-area-inset-bottom))]"
+        aria-label="Main navigation"
+      >
+        <div className="glass noise relative flex w-full max-w-xs items-center justify-around rounded-[var(--r-xl)] px-1 py-1 shadow-lg shadow-black/10">
         {tabs.map((tab) => {
           const isActive =
             pathname === tab.href || pathname.startsWith(tab.href + "/");
@@ -110,7 +116,8 @@ export default function TabBar() {
             </Link>
           );
         })}
-      </div>
-    </nav>
+        </div>
+      </nav>
+    </>
   );
 }
