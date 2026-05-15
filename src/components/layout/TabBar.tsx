@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
+import { springSnappy } from "@/lib/motion";
 
 const tabs = [
   {
@@ -14,7 +16,7 @@ const tabs = [
         viewBox="0 0 24 24"
         strokeWidth={1.5}
         stroke="currentColor"
-        className="size-6"
+        className="size-5"
         aria-hidden="true"
       >
         <path
@@ -35,7 +37,7 @@ const tabs = [
         viewBox="0 0 24 24"
         strokeWidth={1.5}
         stroke="currentColor"
-        className="size-6"
+        className="size-5"
         aria-hidden="true"
       >
         <path
@@ -56,7 +58,7 @@ const tabs = [
         viewBox="0 0 24 24"
         strokeWidth={1.5}
         stroke="currentColor"
-        className="size-6"
+        className="size-5"
         aria-hidden="true"
       >
         <path
@@ -74,25 +76,37 @@ export default function TabBar() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-background/70 backdrop-blur-xl backdrop-saturate-[1.8] pb-safe"
+      className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-5 pb-[max(12px,env(safe-area-inset-bottom))]"
       aria-label="Main navigation"
     >
-      <div className="mx-auto flex max-w-lg items-center justify-around">
+      <div className="glass noise relative flex w-full max-w-xs items-center justify-around rounded-[var(--r-xl)] px-1 py-1 shadow-lg shadow-black/10">
         {tabs.map((tab) => {
-          const isActive = pathname === tab.href || pathname.startsWith(tab.href + "/");
+          const isActive =
+            pathname === tab.href || pathname.startsWith(tab.href + "/");
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-medium transition-colors ${
+              className={`relative z-10 flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[var(--r-lg)] px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                 isActive
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "text-white"
+                  : "text-muted-foreground"
               }`}
               aria-current={isActive ? "page" : undefined}
             >
-              {tab.icon}
-              <span>{tab.label}</span>
+              {isActive && (
+                <motion.div
+                  layoutId="tab-indicator"
+                  className="absolute inset-0 rounded-[var(--r-lg)]"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--brand-warm), var(--brand-hot), var(--brand-cool))",
+                  }}
+                  transition={springSnappy}
+                />
+              )}
+              <span className="relative z-10">{tab.icon}</span>
+              <span className="relative z-10">{tab.label}</span>
             </Link>
           );
         })}

@@ -1,6 +1,7 @@
 import type { Variants, Transition } from "framer-motion";
 
-// Spring presets
+// ── Spring presets ──
+
 export const springBouncy: Transition = {
   type: "spring",
   stiffness: 400,
@@ -13,13 +14,27 @@ export const springGentle: Transition = {
   damping: 30,
 };
 
-// Card press animation
+export const springSnappy: Transition = {
+  type: "spring",
+  stiffness: 500,
+  damping: 32,
+};
+
+export const springOvershoot: Transition = {
+  type: "spring",
+  stiffness: 380,
+  damping: 18,
+};
+
+// ── Card press ──
+
 export const cardPress = {
   whileTap: { scale: 0.97 },
   transition: springBouncy,
 };
 
-// Stagger container/item for lists
+// ── Stagger container/item for lists ──
+
 export const staggerContainer: Variants = {
   hidden: {},
   show: {
@@ -38,7 +53,8 @@ export const staggerItem: Variants = {
   },
 };
 
-// Page enter animation
+// ── Page enter ──
+
 export const pageEnter: Variants = {
   hidden: { opacity: 0, y: 12 },
   show: {
@@ -53,7 +69,24 @@ export const pageEnter: Variants = {
   },
 };
 
-// Modal spring animation
+// ── Page slide (route transitions) ──
+
+export const pageSlide: Variants = {
+  initial: { opacity: 0, x: 8 },
+  animate: {
+    opacity: 1,
+    x: 0,
+    transition: springSnappy,
+  },
+  exit: {
+    opacity: 0,
+    x: -8,
+    transition: { duration: 0.15 },
+  },
+};
+
+// ── Modal spring ──
+
 export const modalSpring = {
   initial: { y: "100%" },
   animate: { y: 0 },
@@ -64,3 +97,11 @@ export const modalSpring = {
     stiffness: 300,
   },
 };
+
+// ── Rubber band for drag-to-dismiss ──
+
+export function rubberBand(value: number, threshold: number): number {
+  if (value < 0) return value;
+  const ratio = 1 - value / (value + threshold);
+  return value * ratio;
+}

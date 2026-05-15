@@ -47,7 +47,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = ++idRef.current;
       setToast({ message, type, options, id });
 
-      // Trigger enter animation on next frame
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setVisible(true));
       });
@@ -80,14 +79,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {toast && (
         <div className="fixed left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none" style={{ bottom: "calc(5rem + env(safe-area-inset-bottom) + 0.75rem)" }}>
           <div
-            className={`pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg transition-all duration-200 ${
+            className={`pointer-events-auto noise relative flex items-center gap-3 rounded-full px-4 py-3 shadow-lg transition-all duration-200 ${
               visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
             } ${
               toast.type === "error"
                 ? "bg-red-600 text-white"
                 : toast.type === "pr"
-                ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-amber-500/30"
-                : "bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900"
+                ? "bg-gradient-to-r from-brand-warm to-brand-cool text-white shadow-brand-hot/30"
+                : "glass text-foreground"
             }`}
           >
             {toast.type === "pr" && <span className="text-lg">🏆</span>}
@@ -96,7 +95,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={handleUndo}
-                className="ml-1 rounded-lg px-3 py-1 text-sm font-bold text-amber-400 hover:bg-white/10 dark:text-amber-600 dark:hover:bg-black/10 transition-colors"
+                className="ml-1 rounded-lg px-3 py-1 text-sm font-bold text-brand-warm hover:bg-white/10 transition-colors"
               >
                 Undo
               </button>

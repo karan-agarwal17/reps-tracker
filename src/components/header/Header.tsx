@@ -33,14 +33,16 @@ export default function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-10 border-b border-white/10 bg-background/70 backdrop-blur-xl backdrop-saturate-[1.8] pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
-        <h1 className="text-lg font-semibold">Fitness Tracker</h1>
+    <header className="sticky top-0 z-10 glass pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex h-12 max-w-lg items-center justify-between px-4">
+        <h1 className="text-base font-semibold tracking-tight text-brand-gradient">
+          Reps
+        </h1>
         <div className="relative" ref={menuRef}>
           <button
             type="button"
             onClick={() => setMenuOpen(!menuOpen)}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-2)] text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-brand-hot/40"
             aria-label="User menu"
             aria-expanded={menuOpen}
             aria-haspopup="true"
@@ -51,7 +53,7 @@ export default function Header() {
               viewBox="0 0 24 24"
               strokeWidth={1.5}
               stroke="currentColor"
-              className="h-5 w-5"
+              className="h-4 w-4"
               aria-hidden="true"
             >
               <path

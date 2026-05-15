@@ -1,18 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --primary: #2563eb;
+  --background: #fafaf7;
+  --foreground: #0a0a0c;
+  --primary: #ff4d6d;
   --primary-foreground: #ffffff;
-  --muted: #f3f4f6;
-  --muted-foreground: #6b7280;
-  --border: #e5e7eb;
+  --muted: #f0eeeb;
+  --muted-foreground: #78716c;
+  --border: #e7e5e0;
   --card: #ffffff;
-  --card-foreground: #171717;
-  --accent: #f3f4f6;
-  --accent-foreground: #171717;
+  --card-foreground: #0a0a0c;
+  --accent: #f0eeeb;
+  --accent-foreground: #0a0a0c;
   --success: #22c55e;
+
+  --brand-warm: #ff8a3c;
+  --brand-hot: #ff4d6d;
+  --brand-cool: #a855f7;
+  --gradient-brand: linear-gradient(135deg, var(--brand-warm), var(--brand-hot), var(--brand-cool));
+
+  --surface-1: rgba(0, 0, 0, 0.03);
+  --surface-2: rgba(0, 0, 0, 0.05);
+  --surface-3: rgba(0, 0, 0, 0.08);
+
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(0, 0, 0, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-overshoot: cubic-bezier(0.22, 1.8, 0.36, 1);
 }
 
 @theme inline {
@@ -28,24 +49,35 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-success: var(--success);
+  --color-brand-warm: var(--brand-warm);
+  --color-brand-hot: var(--brand-hot);
+  --color-brand-cool: var(--brand-cool);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --primary: #3b82f6;
+    --background: #050507;
+    --foreground: #f0eeeb;
+    --primary: #ff6b85;
     --primary-foreground: #ffffff;
-    --muted: #1f2937;
-    --muted-foreground: #9ca3af;
-    --border: #374151;
-    --card: #111827;
-    --card-foreground: #ededed;
-    --accent: #1f2937;
-    --accent-foreground: #ededed;
+    --muted: #161618;
+    --muted-foreground: #8a8a8e;
+    --border: #1e1e22;
+    --card: #0c0c0f;
+    --card-foreground: #f0eeeb;
+    --accent: #161618;
+    --accent-foreground: #f0eeeb;
     --success: #4ade80;
+
+    --surface-1: rgba(255, 255, 255, 0.04);
+    --surface-2: rgba(255, 255, 255, 0.06);
+    --surface-3: rgba(255, 255, 255, 0.09);
+
+    --glass-bg: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-highlight: rgba(255, 255, 255, 0.15);
   }
 }
 
@@ -72,17 +104,65 @@ button, a, [role="button"] {
   }
 }
 
-/* Goal completion animation */
+/* ── Glass surface ── */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  border: 1px solid var(--glass-border);
+}
+
+.glass-highlight {
+  position: relative;
+}
+.glass-highlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    to bottom,
+    var(--glass-highlight) 0%,
+    transparent 40%
+  );
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
+  pointer-events: none;
+}
+
+/* ── Noise overlay ── */
+.noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0.035;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 128px 128px;
+}
+
+/* ── Brand gradient text ── */
+.text-brand-gradient {
+  background: var(--gradient-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ── Goal completion animation ── */
 @keyframes goal-complete {
   0% { transform: scale(0) rotate(-180deg); opacity: 0; }
   60% { transform: scale(1.2) rotate(10deg); opacity: 1; }
   100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 .animate-goal-complete {
-  animation: goal-complete 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: goal-complete 0.6s var(--ease-spring) forwards;
 }
 
-/* Skeleton shimmer */
+/* ── Skeleton shimmer ── */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -93,17 +173,17 @@ button, a, [role="button"] {
   animation: shimmer 1.5s infinite;
 }
 
-/* Digit enter animation */
+/* ── Digit enter ── */
 @keyframes digit-enter {
   0% { transform: translateY(100%); opacity: 0; }
   60% { transform: translateY(-8%); opacity: 1; }
   100% { transform: translateY(0); opacity: 1; }
 }
 .digit-enter {
-  animation: digit-enter 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: digit-enter 0.2s var(--ease-spring) forwards;
 }
 
-/* Flame flicker animation */
+/* ── Flame flicker ── */
 @keyframes flame-flicker {
   0%, 100% { transform: scaleY(1) scaleX(1) translateY(0) rotate(0deg); }
   25% { transform: scaleY(1.1) scaleX(0.9) translateY(-1px) rotate(-2deg); }
@@ -114,7 +194,7 @@ button, a, [role="button"] {
   animation: flame-flicker 1s ease-in-out infinite;
 }
 
-/* Ember rise animation (30+ streak) */
+/* ── Ember rise (30+ streak) ── */
 @keyframes ember-rise {
   0% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
   100% { transform: translateX(-50%) translateY(-12px) scale(0); opacity: 0; }
@@ -123,7 +203,7 @@ button, a, [role="button"] {
   animation: ember-rise 1.2s ease-out infinite;
 }
 
-/* Progress bar spring fill */
+/* ── Progress bar spring fill ── */
 @keyframes progress-fill {
   0% { transform: scaleX(0); }
   60% { transform: scaleX(1.02); }
@@ -131,10 +211,39 @@ button, a, [role="button"] {
 }
 .animate-progress-fill {
   transform-origin: left;
-  animation: progress-fill 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: progress-fill 0.5s var(--ease-spring) forwards;
 }
 
-/* Reduced motion: disable all animations for accessibility (WCAG) */
+/* ── Specular sweep for rings/pills ── */
+@keyframes specular-sweep {
+  0% { transform: translateX(-100%) rotate(25deg); }
+  100% { transform: translateX(200%) rotate(25deg); }
+}
+.specular-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -50%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.15),
+    transparent
+  );
+  animation: specular-sweep 2s ease-in-out;
+  pointer-events: none;
+}
+
+/* ── Ring fill overshoot ── */
+@keyframes ring-fill {
+  0% { stroke-dashoffset: var(--ring-circumference); }
+  70% { stroke-dashoffset: calc(var(--ring-target) - 3px); }
+  100% { stroke-dashoffset: var(--ring-target); }
+}
+
+/* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .animate-goal-complete {
     animation: none;
@@ -159,5 +268,9 @@ button, a, [role="button"] {
   .animate-progress-fill {
     animation: none;
     transform: scaleX(1);
+  }
+  .specular-sweep::after {
+    animation: none;
+    display: none;
   }
 }

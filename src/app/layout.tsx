@@ -5,6 +5,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { SWRProvider } from "@/components/providers/SWRProvider";
 import { ServiceWorkerRegistration } from "@/components/providers/ServiceWorkerRegistration";
 import { ToastProvider } from "@/components/ui/Toast";
+import { StatusPillProvider } from "@/components/ui/StatusPill";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,7 +22,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#000000",
+  themeColor: "#050507",
   viewportFit: "cover",
 };
 
@@ -48,9 +49,23 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        {/* Mesh gradient background */}
+        <div
+          className="noise pointer-events-none fixed inset-0 -z-10"
+          style={{
+            background: `
+              radial-gradient(ellipse 80% 60% at 20% 10%, rgba(255,138,60,0.06) 0%, transparent 60%),
+              radial-gradient(ellipse 60% 50% at 80% 80%, rgba(168,85,247,0.05) 0%, transparent 60%),
+              radial-gradient(ellipse 70% 40% at 50% 50%, rgba(255,77,109,0.04) 0%, transparent 60%),
+              var(--background)
+            `,
+          }}
+        />
         <SWRProvider>
           <AuthProvider>
-            <ToastProvider>{children}</ToastProvider>
+            <StatusPillProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </StatusPillProvider>
           </AuthProvider>
         </SWRProvider>
         <ServiceWorkerRegistration />
