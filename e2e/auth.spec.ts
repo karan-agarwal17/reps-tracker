@@ -18,6 +18,21 @@ test.describe("Authentication", () => {
   });
 
   test("should show error for invalid credentials", async ({ page }) => {
+    // Hermetic test: mock Supabase GoTrue so it doesn't depend on a real
+    // project / network access. 400 + invalid_grant is what Supabase returns
+    // for wrong credentials, and supabase-js surfaces the message as-is.
+    await page.route("**/auth/v1/token**", async (route) => {
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "invalid_grant",
+          error_description: "Invalid login credentials",
+          msg: "Invalid login credentials",
+        }),
+      });
+    });
+
     await page.goto("/login");
 
     await page.fill('input[type="email"]', "invalid@example.com");
