@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reps-tracker-v1';
+const CACHE_NAME = 'reps-tracker-v2';
 const APP_SHELL = [
   '/',
   '/focus',
@@ -24,6 +24,46 @@ self.addEventListener('activate', (event) => {
     )
   );
   self.clients.claim();
+});
+
+// Push notification reminders (iOS 16.4+ home-screen web apps)
+self.addEventListener('push', (event) => {
+  let payload = { title: 'Reps Tracker', body: 'Time to log your reps 💪', data: { url: '/focus' } };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed, data: { url: '/focus', ...(parsed.data || {}) } };
+    }
+  } catch {
+    // Keep default payload if the message is not valid JSON
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+      data: payload.data,
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || '/focus';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Focus an existing window if one is open
+      for (const client of clientList) {
+        if (client.url.includes(url) && 'focus' in client) return client.focus();
+      }
+      if (clientList.length > 0 && 'focus' in clientList[0]) {
+        return clientList[0].focus();
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });
 
 // Fetch handler
