@@ -100,6 +100,12 @@ describe("getUtcCronExpression", () => {
     expect(getUtcCronExpression(7, 0, "America/Los_Angeles", now)).toBe("0 14 * * *");
   });
 
+  it("wraps past midnight for New York winter evenings (EST)", () => {
+    // 19:00 EST (UTC-5) = 00:00 UTC next day
+    const now = new Date("2026-01-15T12:00:00Z");
+    expect(getUtcCronExpression(19, 0, "America/New_York", now)).toBe("0 0 * * *");
+  });
+
   it("wraps past midnight when timezone is behind UTC", () => {
     // 05:00 in New York (EDT, UTC-4) = 09:00 UTC
     const now = new Date("2026-08-31T12:00:00Z");
