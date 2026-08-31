@@ -6,6 +6,7 @@ import DateNavigator from "@/components/focus/DateNavigator";
 import { StreakBadges } from "@/components/focus/StreakBadges";
 import { WeeklyPlanEditor, WeeklyPlanDisplay } from "@/components/weekly-plan";
 import Greeting from "@/components/focus/Greeting";
+import RemindersNudge from "@/components/RemindersNudge";
 import Celebration from "@/components/focus/Celebration";
 import { motion } from "framer-motion";
 import { staggerContainer, staggerItem, pageEnter } from "@/lib/motion";
@@ -72,6 +73,9 @@ export default function FocusPage() {
           hasWorkoutSchedule={f.hasWorkoutSchedule}
         />
       )}
+
+      {/* Reminder nudge */}
+      {f.isToday && <RemindersNudge />}
 
       {/* Weekly Plan Strip */}
       <WeeklyPlanDisplay

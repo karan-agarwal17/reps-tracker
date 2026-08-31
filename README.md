@@ -1,36 +1,88 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Reps Tracker
+
+A mobile-first PWA for tracking daily reps, gym sessions, runs, and activities — built with Next.js, React 19, Tailwind 4, and Supabase. Install it from Safari via **Share → Add to Home Screen** for the full experience (offline support + push notifications, iOS 16.4+).
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Environment variables live in `.env.local` (see the "Environment variables" section below).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Database migrations (Supabase)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Schema changes are **versioned migration files** in `supabase/migrations/`, applied in order by the Supabase CLI — no more running one-off SQL scripts by hand.
 
-## Learn More
+### One-time setup
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install -g supabase        # if the CLI isn't installed yet
+supabase login
+supabase link --project-ref djdncymhvmaaoxxhzbbk
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Your live database already has the baseline migrations applied manually, so tell the CLI once:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run db:mark-applied        # marks the 20240101* baseline as applied (no-op on the DB)
+```
 
-## Deploy on Vercel
+### Day-to-day workflow
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Task | Command |
+|---|---|
+| Apply pending migrations to the linked project | `npm run db:push` |
+| Snapshot the live schema into a new migration file | `npm run db:pull` |
+| Regenerate TypeScript types after schema changes | `npm run db:types` |
+| Reset a local database (`supabase start` required) | `npm run db:reset` |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Making a schema change
+
+1. Create `supabase/migrations/<timestamp>_<name>.sql` (timestamp > existing ones, e.g. `20260901000000_add_x.sql`).
+2. `npm run db:push` — the CLI tracks what has been applied in `supabase_migrations.schema_migrations`, so each file runs exactly once.
+3. `npm run db:types` and commit both the migration and the updated types.
+
+## Push notification reminders
+
+A daily Vercel Cron job hits `GET /api/cron/reminders`, which sends a web push to every enrolled device. The message is **smart**: it computes today's reps vs. the year-to-date daily pace and your current streak, and stays quiet if you're already done for the day.
+
+Requirements:
+
+- **iOS 16.4+** — web push only works in the installed PWA (added to Home Screen), not in a Safari tab.
+- The service worker (`public/sw.js`) handles `push` and `notificationclick` events.
+
+### Setup
+
+1. **VAPID keys** — already generated in `.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). To rotate: `npx web-push generate-vapid-keys`.
+2. **Vercel environment variables** (Production): `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CONTACT`, `SUPABASE_SERVICE_ROLE_KEY` (Dashboard → Settings → API), and `CRON_SECRET` (any random string).
+3. **Cron schedule** — `vercel.json` runs the job daily. To change your reminder time, set it in the app's Settings screen and copy the shown cron expression into `vercel.json`.
+
+To test the endpoint manually:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.vercel.app/api/cron/reminders
+```
+
+## Environment variables
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project access |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | client | Web push subscription |
+| `VAPID_PRIVATE_KEY` / `VAPID_CONTACT` | server (Vercel) | Signing push messages |
+| `SUPABASE_SERVICE_ROLE_KEY` | server (Vercel) | Cron route reads cross-user data |
+| `CRON_SECRET` | server (Vercel) | Auth for `/api/cron/reminders` |
+
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` | Production build |
+| `npm run lint` / `lint:fix` | ESLint |
+| `npm run typecheck` | TypeScript |
+| `npm run test` / `test:run` | Vitest unit tests |
+| `npm run test:e2e` | Playwright e2e tests |
+| `npm run db:push` / `db:pull` / `db:types` / `db:reset` / `db:mark-applied` | Supabase CLI workflows |

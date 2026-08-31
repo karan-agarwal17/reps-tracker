@@ -9,7 +9,8 @@ import { OfflineProvider } from "@/components/providers/OfflineProvider";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { pageSlide } from "@/lib/motion";
 
-const HEADER_PAGES = ["/focus", "/log", "/progress", "/progress/goals", "/stats"];
+// Pages where the full Header is shown (it handles its own safe-area top padding)
+const HEADER_PAGES = ["/focus", "/log", "/progress", "/progress/goals", "/stats", "/settings"];
 
 export default function TabsLayout({
   children,

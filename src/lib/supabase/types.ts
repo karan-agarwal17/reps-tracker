@@ -116,6 +116,66 @@ export interface Database {
         };
         Relationships: [];
       };
+      notification_settings: {
+        Row: {
+          user_id: string;
+          reminders_enabled: boolean;
+          reminder_hour: number | null;
+          reminder_minute: number | null;
+          timezone: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          reminders_enabled?: boolean;
+          reminder_hour?: number | null;
+          reminder_minute?: number | null;
+          timezone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          reminders_enabled?: boolean;
+          reminder_hour?: number | null;
+          reminder_minute?: number | null;
+          timezone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_secret: string;
+          expiration_time: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_secret: string;
+          expiration_time?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth_secret?: string;
+          expiration_time?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       runs: {
         Row: {
           id: string;
@@ -414,3 +474,5 @@ export type UserProfile = Database["public"]["Tables"]["user_profiles"]["Row"];
 export type WeeklyReschedule = Database["public"]["Tables"]["weekly_reschedules"]["Row"];
 export type OfflineSyncQueue = Database["public"]["Tables"]["offline_sync_queue"]["Row"];
 export type WeeklyPlan = Database["public"]["Tables"]["weekly_plans"]["Row"];
+export type NotificationSettings = Database["public"]["Tables"]["notification_settings"]["Row"];
+export type PushSubscription = Database["public"]["Tables"]["push_subscriptions"]["Row"];
