@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { Button } from "@/components/ui/Button";
+import { GlassPanel } from "@/components/ui/GlassPanel";
 import { getUtcCronExpression } from "@/lib/push/reminderLogic";
 import {
   isPushSupported,
@@ -17,6 +19,39 @@ import {
 
 function formatTime(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function Toggle({
+  checked,
+  disabled,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative h-8 w-14 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${
+        checked ? "bg-gradient-to-r from-brand-warm via-brand-hot to-brand-cool" : "bg-muted-foreground/30"
+      }`}
+    >
+      {/* left-1 anchors the knob regardless of the button's text-align */}
+      <span
+        className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-200 ${
+          checked ? "translate-x-6" : "translate-x-0"
+        }`}
+      />
+    </button>
+  );
 }
 
 export default function SettingsPage() {
@@ -123,18 +158,18 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <div className="h-40 rounded-2xl border border-border bg-card skeleton-shimmer" />
+      <div className="space-y-5">
+        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <div className="h-48 rounded-2xl skeleton-shimmer" />
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
 
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <GlassPanel className="rounded-2xl p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="font-semibold">Daily Reminders</h2>
@@ -142,23 +177,12 @@ export default function SettingsPage() {
               Get a push notification with your progress if you haven&apos;t finished today.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={remindersEnabled}
-            aria-label="Enable daily reminders"
+          <Toggle
+            checked={remindersEnabled}
             disabled={!supported || saving}
-            onClick={handleToggle}
-            className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-              remindersEnabled ? "bg-primary" : "bg-muted-foreground/30"
-            }`}
-          >
-            <span
-              className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                remindersEnabled ? "translate-x-7" : "translate-x-1"
-              }`}
-            />
-          </button>
+            onChange={handleToggle}
+            label="Enable daily reminders"
+          />
         </div>
 
         {!supported && (
@@ -177,8 +201,8 @@ export default function SettingsPage() {
 
         {remindersEnabled && (
           <div className="mt-5 space-y-4">
-            <div>
-              <label htmlFor="reminder-time" className="mb-2 block text-sm font-medium">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="reminder-time" className="text-sm font-medium text-muted-foreground">
                 Reminder time
               </label>
               <input
@@ -187,7 +211,7 @@ export default function SettingsPage() {
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
                 onBlur={handleSaveTime}
-                className="h-12 w-full rounded-xl border border-border bg-background px-4 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+                className="h-12 w-full rounded-[var(--r-md)] border border-[var(--glass-border)] bg-[var(--glass-bg)] px-4 text-base text-foreground outline-none transition-all focus:border-brand-hot focus:ring-2 focus:ring-brand-hot/20"
               />
             </div>
             <p className="text-xs text-muted-foreground">
@@ -199,16 +223,12 @@ export default function SettingsPage() {
                 {cronExpression}
               </code>
             </p>
-            <button
-              type="button"
-              onClick={handleTestNotification}
-              className="w-full rounded-xl border border-border py-3 font-medium hover:bg-muted active:scale-[0.98] transition-transform"
-            >
+            <Button variant="glass" size="md" onClick={handleTestNotification} className="w-full">
               Send test notification
-            </button>
+            </Button>
           </div>
         )}
-      </section>
+      </GlassPanel>
     </div>
   );
 }
