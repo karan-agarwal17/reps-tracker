@@ -12,6 +12,7 @@ export interface ReminderPayload {
 export interface GoalSummary {
   exercise_id: string;
   goal_reps: number;
+  weekly_reps?: number | null;
 }
 
 /**
@@ -49,6 +50,27 @@ export function computeRepStreak(repsByDate: Record<string, number>, today: stri
     cursor = shiftDate(cursor, -1);
   }
   return streak;
+}
+
+/**
+ * Daily pace needed to hit every weekly target by Sunday, given reps already
+ * logged this week. Returns null when no weekly targets exist.
+ */
+export function sumWeeklyPaceTargets(
+  goals: GoalSummary[],
+  weekTotalsByExercise: Map<string, number>,
+  daysLeft: number
+): number | null {
+  let sum = 0;
+  let anyWeekly = false;
+  for (const goal of goals) {
+    if (goal.weekly_reps == null) continue;
+    anyWeekly = true;
+    const weekReps = weekTotalsByExercise.get(goal.exercise_id) ?? 0;
+    const remaining = Math.max(0, goal.weekly_reps - weekReps);
+    sum += daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
+  }
+  return anyWeekly ? sum : null;
 }
 
 /**

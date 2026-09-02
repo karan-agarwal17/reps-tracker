@@ -8,6 +8,15 @@ import { exerciseService, gymService, runService, activityService } from "@/lib/
 import { useAuth } from "@/hooks/useAuth";
 import { hapticSuccess, hapticHeavy } from "@/lib/haptics";
 import { checkForPRs } from "@/lib/services/prService";
+import {
+  computeEarnedBadges,
+  BADGE_META,
+  type BadgeKey,
+} from "@/lib/services/badgeService";
+import { seasonService } from "@/lib/services/seasonService";
+import { getSeasonDayNumber } from "@/lib/services/seasonService";
+import { cacheKeys } from "@/hooks/data/cacheKeys";
+import type { FitnessGoal } from "@/lib/supabase/types";
 import { useToast } from "@/components/ui/Toast";
 import { DEFAULT_WEEK_TEMPLATE, dayHasType } from "@/lib/schemas";
 import { getActivityIcon } from "@/lib/constants/activityIcons";
@@ -53,6 +62,56 @@ export function useFocusPage() {
       Object.values(timers).forEach(clearTimeout);
     };
   }, []);
+
+  // ── Badge evaluation ──────────────────────────────────────────────────
+  const season = data?.season ?? null;
+
+  useEffect(() => {
+    if (!data || !user) return;
+    const weeklyTargeted = data.exercises.filter(
+      (e) => e.goal?.weekly_reps != null && e.goal.weekly_reps > 0
+    );
+    const allWeeklyTargetsMet =
+      weeklyTargeted.length > 0
+        ? weeklyTargeted.every((e) => e.weekReps >= (e.goal?.weekly_reps ?? 0))
+        : null;
+
+    const weeklyWorkoutGoal = (type: "gym" | "run"): FitnessGoal | undefined =>
+      data.fitnessGoals.find((g) => g.goal_type === type && g.period === "weekly");
+    const gymTarget = weeklyWorkoutGoal("gym")?.days_per_week ?? 0;
+    const runTarget = weeklyWorkoutGoal("run")?.days_per_week ?? 0;
+    const workoutGoalsMet =
+      gymTarget > 0 || runTarget > 0
+        ? (gymTarget === 0 || data.weeklyGymDays >= gymTarget) &&
+          (runTarget === 0 || data.weeklyRunDays >= runTarget)
+        : null;
+
+    const earned = computeEarnedBadges({
+      repsStreak: data.repsStreak,
+      seasonTotalReps: data.seasonTotalReps,
+      gapDays: data.gapDays,
+      allWeeklyTargetsMet,
+      workoutGoalsMet,
+    });
+    if (earned.length === 0) return;
+
+    seasonService
+      .awardBadges(user.id, data.season.seasonNumber, earned)
+      .then((result) => {
+        if (result.error || !result.data) return;
+        for (const badge of result.data) {
+          const meta = BADGE_META[badge.badge_key as BadgeKey];
+          if (meta) {
+            showToast(`${meta.emoji} Badge earned: ${meta.label}`, "pr");
+          }
+        }
+        if (result.data.length > 0) {
+          mutate(cacheKeys.progressGoals(user.id, todayDate));
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.seasonTotalReps, data?.repsStreak, data?.gapDays, user?.id]);
 
   // Extract data from hook result
   const exercises = useMemo(() => data?.exercises ?? [], [data?.exercises]);
@@ -309,6 +368,10 @@ export function useFocusPage() {
     exercisesWithGoals,
     handleQuickReps,
     repsProgress,
+
+    // Season
+    season,
+    seasonDay: season ? getSeasonDayNumber(season.seasonStartDate, todayDate) : null,
 
     // Streaks
     repsStreak,

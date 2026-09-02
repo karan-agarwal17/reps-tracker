@@ -17,6 +17,7 @@ export const goalSchema = z.object({
   exercise_id: uuidSchema,
   year: yearSchema,
   goal_reps: z.number().int().min(1),
+  weekly_reps: z.number().int().min(0).nullable().default(null),
   created_at: timestampSchema,
 });
 
@@ -25,10 +26,12 @@ export const upsertGoalInput = z.object({
   exercise_id: uuidSchema,
   year: yearSchema,
   goal_reps: z.number().int().min(1, "Goal must be at least 1 rep"),
+  weekly_reps: z.number().int().min(0).nullable().optional(),
 });
 
 export const updateGoalInput = z.object({
   goal_reps: z.number().int().min(1).optional(),
+  weekly_reps: z.number().int().min(0).nullable().optional(),
 });
 
 // Type exports

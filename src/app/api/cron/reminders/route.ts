@@ -6,7 +6,9 @@ import {
   computeRepStreak,
   getLocalDateInTimezone,
   sumDailyTargets,
+  sumWeeklyPaceTargets,
 } from "@/lib/push/reminderLogic";
+import { getMondayWeekStart, daysLeftInWeek } from "@/lib/services/seasonService";
 
 interface PushSubscriptionRow {
   id: string;
@@ -80,7 +82,7 @@ export async function GET(request: NextRequest) {
         .lte("log_date", today),
       supabase
         .from("goals")
-        .select("exercise_id, goal_reps")
+        .select("exercise_id, goal_reps, weekly_reps")
         .eq("user_id", setting.user_id)
         .eq("year", Number(year)),
       supabase
@@ -118,7 +120,20 @@ export async function GET(request: NextRequest) {
       if (row.log_date === today) todayReps += row.reps;
     }
 
-    const dailyTarget = sumDailyTargets(goals, yearTotalsByExercise, getDaysLeftInYear(today));
+    // Weekly targets take precedence; fall back to yearly pace
+    const weekTotalsByExercise = new Map<string, number>();
+    const weekStart = getMondayWeekStart(today);
+    for (const row of totals) {
+      if (row.log_date >= weekStart) {
+        weekTotalsByExercise.set(
+          row.exercise_id,
+          (weekTotalsByExercise.get(row.exercise_id) ?? 0) + row.reps
+        );
+      }
+    }
+    const dailyTarget =
+      sumWeeklyPaceTargets(goals, weekTotalsByExercise, daysLeftInWeek(today)) ??
+      sumDailyTargets(goals, yearTotalsByExercise, getDaysLeftInYear(today));
     const streak = computeRepStreak(repsByDate, today);
     const message = buildReminderMessage({ todayReps, dailyTarget, streakDays: streak });
 

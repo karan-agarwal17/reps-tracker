@@ -5,6 +5,7 @@ import {
   getLocalDateInTimezone,
   getUtcCronExpression,
   sumDailyTargets,
+  sumWeeklyPaceTargets,
 } from "@/lib/push/reminderLogic";
 
 describe("getLocalDateInTimezone", () => {
@@ -110,6 +111,36 @@ describe("getUtcCronExpression", () => {
     // 05:00 in New York (EDT, UTC-4) = 09:00 UTC
     const now = new Date("2026-08-31T12:00:00Z");
     expect(getUtcCronExpression(5, 0, "America/New_York", now)).toBe("0 9 * * *");
+  });
+});
+
+describe("sumWeeklyPaceTargets", () => {
+  it("sums weekly pace across exercises with weekly targets", () => {
+    const goals = [
+      { exercise_id: "a", goal_reps: 1000, weekly_reps: 300 },
+      { exercise_id: "b", goal_reps: 500, weekly_reps: 100 },
+    ];
+    const weekTotals = new Map([
+      ["a", 100],
+      ["b", 100],
+    ]);
+    // a: ceil(200 / 4) = 50, b: ceil(0 / 4) = 0
+    expect(sumWeeklyPaceTargets(goals, weekTotals, 4)).toBe(50);
+  });
+
+  it("returns null when no weekly targets exist", () => {
+    const goals = [{ exercise_id: "a", goal_reps: 1000, weekly_reps: null }];
+    expect(sumWeeklyPaceTargets(goals, new Map(), 4)).toBeNull();
+  });
+
+  it("treats missing week totals as zero", () => {
+    const goals = [{ exercise_id: "a", goal_reps: 0, weekly_reps: 100 }];
+    expect(sumWeeklyPaceTargets(goals, new Map(), 7)).toBe(15);
+  });
+
+  it("uses raw remaining when no days remain", () => {
+    const goals = [{ exercise_id: "a", goal_reps: 0, weekly_reps: 40 }];
+    expect(sumWeeklyPaceTargets(goals, new Map(), 0)).toBe(40);
   });
 });
 

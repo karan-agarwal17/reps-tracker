@@ -27,4 +27,6 @@ export const cacheKeys = {
     `default-template-${userId}`,
   allTimeStats: (userId: string, date: string) =>
     `all-time-stats-${userId}-${date}`,
+  season: (userId: string) =>
+    `season-${userId}`,
 };

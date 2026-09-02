@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate, getWeekStartDate, DAY_NAMES, WEEK_DISPLAY_ORDER } from "@/hooks/useLocalDate";
 import { useProgressGoals, useDefaultTemplate } from "@/hooks/data";
 import { DEFAULT_WEEK_TEMPLATE } from "@/lib/schemas";
@@ -11,6 +10,7 @@ import { ProgressSkeleton } from "@/components/ui/Skeleton";
 import { WeeklyPlanEditor } from "@/components/weekly-plan";
 import { StatsGoalsNav } from "@/components/progress/StatsGoalsNav";
 import type { FitnessGoal } from "@/lib/supabase/types";
+import { BADGE_META, type BadgeKey } from "@/lib/services/badgeService";
 
 function getDayPlanDisplay(dayPlan: DayPlan): { color: string; label: string } {
   if (dayPlan.length === 0) return { color: "bg-gray-500", label: "R" };
@@ -35,9 +35,7 @@ function getActiveGoal(fitnessGoals: FitnessGoal[], type: "gym" | "run") {
 }
 
 export default function GoalsPage() {
-  const { user } = useAuth();
   const localDate = useLocalDate();
-  const userStartDate = user?.created_at?.split("T")[0] || "2026-01-01";
   const currentYear = new Date().getFullYear();
 
   const { data: goalsData, isLoading } = useProgressGoals();
@@ -47,6 +45,8 @@ export default function GoalsPage() {
 
   const fitnessGoals = goalsData?.fitnessGoals || [];
   const exercises = goalsData?.exercises || [];
+  const season = goalsData?.season ?? null;
+  const badges = goalsData?.badges ?? [];
   const weeklyGymDays = goalsData?.weeklyGymDays || 0;
   const weeklyRunDays = goalsData?.weeklyRunDays || 0;
   const yearlyGymDays = goalsData?.yearlyGymDays || 0;
@@ -62,6 +62,58 @@ export default function GoalsPage() {
   return (
     <div className="space-y-6">
       <StatsGoalsNav />
+
+      {/* Season Card */}
+      <section>
+        <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+          <div>
+            {season?.explicit ? (
+              <>
+                <p className="font-semibold">
+                  Season {season.seasonNumber}
+                  {season.seasonName ? ` · ${season.seasonName}` : ""}
+                </p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Day {Math.max(1, Math.round((new Date(localDate).getTime() - new Date(season.seasonStartDate).getTime()) / 86400000) + 1)}
+                  {badges.length > 0 && ` · ${badges.length} badge${badges.length > 1 ? "s" : ""}`}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">Start a season</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Set fresh weekly targets — today is Day 1.
+                </p>
+              </>
+            )}
+          </div>
+          <Link
+            href="/progress/goals/season"
+            className="rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {season?.explicit ? "New Season" : "Start"}
+          </Link>
+        </div>
+
+        {badges.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {badges.map((badge) => {
+              const meta = BADGE_META[badge.badge_key as BadgeKey];
+              if (!meta) return null;
+              return (
+                <div
+                  key={badge.id}
+                  title={meta.description}
+                  className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm"
+                >
+                  <span aria-hidden="true">{meta.emoji}</span>
+                  <span className="font-medium">{meta.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Goals Category List */}
       <section>
@@ -185,10 +237,11 @@ export default function GoalsPage() {
 
       {/* Goals Explanation */}
       <section className="rounded-xl bg-muted/50 p-4">
-        <p className="mb-1 text-sm font-medium text-foreground">How goals are calculated</p>
+        <p className="mb-1 text-sm font-medium text-foreground">How goals work</p>
         <p className="text-xs text-muted-foreground">
-          Rep goals are prorated based on the remaining days in the year from your signup date ({userStartDate}).
-          When you set a weekly or monthly goal, we calculate the yearly target as: goal x periods x (days remaining / total days in year).
+          Weekly rep targets are your primary goal — rings reset every Monday, so you&apos;re never
+          more than a week from a fresh start. Yearly goals remain as a long-term stat. Starting a
+          new season rebases your day count and badges, but keeps all your history.
         </p>
       </section>
 

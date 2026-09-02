@@ -19,6 +19,20 @@ class GoalsServiceClass {
     return goalsRepository.upsert(userId, input);
   }
 
+  /** Weekly rep target for the current-year goal row; null clears it. */
+  async saveWeeklyTarget(
+    userId: string,
+    exerciseId: string,
+    weeklyReps: number | null
+  ): Promise<Result<Goal>> {
+    const year = new Date().getFullYear();
+    return goalsRepository.upsertWeeklyTarget(userId, {
+      exercise_id: exerciseId,
+      year,
+      weekly_reps: weeklyReps,
+    });
+  }
+
   async getGoalMap(
     userId: string,
     year: number

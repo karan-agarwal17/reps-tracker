@@ -11,6 +11,8 @@ import { getWeekStartDate } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { RepositoryError } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
+import { seasonService, calculateWeeklyDailyGoal, daysLeftInWeek, type SeasonInfo } from "./seasonService";
+import type { Badge } from "@/lib/supabase/types";
 import { calculateBestStreak, calculateCurrentStreakFromDates } from "./streakService";
 import { supabase } from "@/lib/supabase/client";
 import type { Exercise, Goal, FitnessGoal, DateRange } from "@/lib/schemas";
@@ -52,6 +54,8 @@ export interface ProgressGoalsData {
   monthlyRunDays: number;
   yearlyGymDays: number;
   yearlyRunDays: number;
+  season: SeasonInfo;
+  badges: Badge[];
 }
 
 class ProgressServiceClass {
@@ -146,6 +150,8 @@ class ProgressServiceClass {
       weekRunResult,
       monthRunResult,
       yearRunResult,
+      seasonResult,
+      badgesResult,
     ] = await Promise.all([
       exerciseRepository.findByUserId(userId),
       goalsRepository.findByYear(userId, currentYear),
@@ -159,6 +165,8 @@ class ProgressServiceClass {
       runRepository.countUniqueDays(userId, { start: weekStart, end: localDate }),
       runRepository.countUniqueDays(userId, { start: monthStart, end: localDate }),
       runRepository.countUniqueDays(userId, { start: `${currentYear}-01-01`, end: localDate }),
+      seasonService.getInfo(userId, currentYear),
+      Promise.resolve({ data: [] as Badge[], error: null }),
     ]);
 
     if (exercisesResult.error) return { data: null, error: exercisesResult.error };
@@ -173,6 +181,8 @@ class ProgressServiceClass {
     if (weekRunResult.error) return { data: null, error: weekRunResult.error };
     if (monthRunResult.error) return { data: null, error: monthRunResult.error };
     if (yearRunResult.error) return { data: null, error: yearRunResult.error };
+    if (seasonResult.error) return { data: null, error: seasonResult.error };
+    if (badgesResult.error) return { data: null, error: badgesResult.error };
 
     const goalMap = new Map<string, Goal>();
     goalsResult.data.forEach((g) => goalMap.set(g.exercise_id, g));
@@ -181,7 +191,9 @@ class ProgressServiceClass {
       const goal = goalMap.get(exercise.id) || null;
       const yearReps = yearRepsResult.data[exercise.id] || 0;
       const dailyGoal = goal
-        ? goalsService.calculateDailyGoal(goal.goal_reps, yearReps, daysLeft)
+        ? goal.weekly_reps != null
+          ? calculateWeeklyDailyGoal(goal.weekly_reps, weekRepsResult.data[exercise.id] || 0, daysLeftInWeek(localDate))
+          : goalsService.calculateDailyGoal(goal.goal_reps, yearReps, daysLeft)
         : 0;
 
       return {
@@ -205,9 +217,16 @@ class ProgressServiceClass {
         weeklyRunDays: weekRunResult.data,
         monthlyRunDays: monthRunResult.data,
         yearlyRunDays: yearRunResult.data,
+        season: seasonResult.data,
+        badges: await this.getSeasonBadges(userId, seasonResult.data.seasonNumber),
       },
       error: null,
     };
+  }
+
+  private async getSeasonBadges(userId: string, seasonNumber: number): Promise<Badge[]> {
+    const result = await seasonService.getBadges(userId, seasonNumber);
+    return result.error ? [] : result.data;
   }
 
   async getAllTimeStats(
