@@ -50,6 +50,13 @@ export default function FocusPage() {
         <div>
           <Greeting email={f.user?.email} firstName={f.profileFirstName} />
           <h1 className="text-2xl font-bold tracking-tight">Today</h1>
+          {f.isToday && f.season?.explicit && (
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              Season {f.season.seasonNumber}
+              {f.season.seasonName ? ` · ${f.season.seasonName}` : ""} · Day{" "}
+              {f.seasonDay}
+            </p>
+          )}
         </div>
         <DateNavigator
           selectedDate={f.selectedDate}

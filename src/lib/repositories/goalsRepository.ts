@@ -72,6 +72,7 @@ class GoalsRepositoryClass extends BaseRepository<
           exercise_id: validation.data.exercise_id,
           year: validation.data.year,
           goal_reps: validation.data.goal_reps,
+          ...(validation.data.weekly_reps !== undefined ? { weekly_reps: validation.data.weekly_reps } : {}),
         },
         { onConflict: "user_id,exercise_id,year" }
       )
@@ -80,6 +81,39 @@ class GoalsRepositoryClass extends BaseRepository<
 
     if (error) {
       return { data: null, error: RepositoryError.fromSupabaseError(error, this.tableName, "upsert") };
+    }
+
+    return { data: data as Goal, error: null };
+  }
+
+  /** Sets (or clears) the weekly rep target for an exercise's current-year goal row. */
+  async upsertWeeklyTarget(
+    userId: string,
+    input: { exercise_id: string; year: number; weekly_reps: number | null }
+  ): Promise<Result<Goal>> {
+    // Ensure the goal row exists before updating it
+    const existing = await this.findByExerciseAndYear(userId, input.exercise_id, input.year);
+    if (existing.error) return { data: null, error: existing.error };
+    if (!existing.data) {
+      return this.upsert(userId, {
+        exercise_id: input.exercise_id,
+        year: input.year,
+        goal_reps: 1,
+        weekly_reps: input.weekly_reps,
+      });
+    }
+
+    const { data, error } = await this.client
+      .from(this.tableName)
+      .update({ weekly_reps: input.weekly_reps })
+      .eq("user_id", userId)
+      .eq("exercise_id", input.exercise_id)
+      .eq("year", input.year)
+      .select()
+      .single();
+
+    if (error) {
+      return { data: null, error: RepositoryError.fromSupabaseError(error, this.tableName, "upsertWeeklyTarget") };
     }
 
     return { data: data as Goal, error: null };

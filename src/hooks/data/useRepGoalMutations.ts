@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLocalDate, getDaysLeftInYear } from "@/hooks/useLocalDate";
 import { mutate } from "swr";
 import { cacheKeys } from "./cacheKeys";
+import { goalsService } from "@/lib/services/goalsService";
 
 export function useRepGoalMutations() {
   const { user } = useAuth();
@@ -18,6 +19,28 @@ export function useRepGoalMutations() {
     if (!user) return;
     mutate(cacheKeys.progressGoals(user.id, localDate));
     mutate(cacheKeys.allTimeStats(user.id, localDate));
+    mutate(
+      (key) => typeof key === "string" && key.startsWith("focus-data-"),
+      undefined,
+      { revalidate: true }
+    );
+  };
+
+  /** Weekly rep target is the primary goal; null clears it. */
+  const saveWeeklyTarget = async (exerciseId: string, weeklyReps: number | null) => {
+    if (!user) return false;
+    setSaving(true);
+    try {
+      const result = await goalsService.saveWeeklyTarget(user.id, exerciseId, weeklyReps);
+      if (result.error) throw result.error;
+      invalidate();
+      return true;
+    } catch (err) {
+      console.error("Failed to save weekly target:", err);
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveRepGoal = async (
@@ -78,5 +101,5 @@ export function useRepGoalMutations() {
     }
   };
 
-  return { saving, saveRepGoal, deleteRepGoal };
+  return { saving, saveRepGoal, saveWeeklyTarget, deleteRepGoal };
 }

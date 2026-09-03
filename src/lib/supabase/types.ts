@@ -72,6 +72,7 @@ export interface Database {
           exercise_id: string;
           year: number;
           goal_reps: number;
+          weekly_reps: number | null;
           created_at: string;
         };
         Insert: {
@@ -80,6 +81,7 @@ export interface Database {
           exercise_id: string;
           year: number;
           goal_reps: number;
+          weekly_reps?: number | null;
           created_at?: string;
         };
         Update: {
@@ -88,6 +90,7 @@ export interface Database {
           exercise_id?: string;
           year?: number;
           goal_reps?: number;
+          weekly_reps?: number | null;
           created_at?: string;
         };
         Relationships: [];
@@ -396,6 +399,9 @@ export interface Database {
           onboarding_completed: boolean;
           first_name: string | null;
           last_name: string | null;
+          season_number: number;
+          season_name: string | null;
+          season_start_date: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -405,6 +411,9 @@ export interface Database {
           onboarding_completed?: boolean;
           first_name?: string | null;
           last_name?: string | null;
+          season_number?: number;
+          season_name?: string | null;
+          season_start_date?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -414,8 +423,35 @@ export interface Database {
           onboarding_completed?: boolean;
           first_name?: string | null;
           last_name?: string | null;
+          season_number?: number;
+          season_name?: string | null;
+          season_start_date?: string | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      badges: {
+        Row: {
+          id: string;
+          user_id: string;
+          badge_key: string;
+          season_number: number;
+          earned_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          badge_key: string;
+          season_number?: number;
+          earned_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          badge_key?: string;
+          season_number?: number;
+          earned_at?: string;
         };
         Relationships: [];
       };
@@ -474,5 +510,6 @@ export type UserProfile = Database["public"]["Tables"]["user_profiles"]["Row"];
 export type WeeklyReschedule = Database["public"]["Tables"]["weekly_reschedules"]["Row"];
 export type OfflineSyncQueue = Database["public"]["Tables"]["offline_sync_queue"]["Row"];
 export type WeeklyPlan = Database["public"]["Tables"]["weekly_plans"]["Row"];
+export type Badge = Database["public"]["Tables"]["badges"]["Row"];
 export type NotificationSettings = Database["public"]["Tables"]["notification_settings"]["Row"];
 export type PushSubscription = Database["public"]["Tables"]["push_subscriptions"]["Row"];

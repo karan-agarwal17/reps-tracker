@@ -11,6 +11,12 @@ import {
 import { getWeekStartDate, getDayOfWeek } from "@/hooks/useLocalDate";
 import { type Result } from "@/lib/repositories/errors";
 import { goalsService } from "./goalsService";
+import {
+  calculateWeeklyDailyGoal,
+  daysLeftInWeek,
+  seasonService,
+  type SeasonInfo,
+} from "./seasonService";
 import { weeklyPlanService } from "./weeklyPlanService";
 import { countStreakBackward, getDateMinusDays } from "./streakService";
 import type { Exercise, Goal, FitnessGoal, DayPlansArray, DayPlan, PlanItem } from "@/lib/schemas";
@@ -18,6 +24,7 @@ import type { Exercise, Goal, FitnessGoal, DayPlansArray, DayPlan, PlanItem } fr
 export interface ExerciseWithProgress extends Exercise {
   todayReps: number;
   yearReps: number;
+  weekReps: number;
   goal: Goal | null;
   dailyGoal: number;
 }
@@ -27,6 +34,11 @@ export interface FocusData {
   fitnessGoals: FitnessGoal[];
   weeklyGymDays: number;
   weeklyRunDays: number;
+  season: SeasonInfo;
+  seasonTotalReps: number;
+  /** days since the previous logging day before the target date (null = none in window) */
+  gapDays: number | null;
+  weekStart: string;
   todayHasGym: boolean;
   todayHasRun: boolean;
   todayHasActivity: boolean;
@@ -67,6 +79,9 @@ class FocusServiceClass {
       runResult,
       activityResult,
       weeklyPlanResult,
+      seasonResult,
+      weekGymDatesResult,
+      weekRunDatesResult,
     ] = await Promise.all([
       exerciseRepository.findByUserId(userId),
       goalsRepository.findByYear(userId, currentYear),
@@ -80,6 +95,9 @@ class FocusServiceClass {
       runRepository.findByDate(userId, targetDate),
       activityRepository.findByDate(userId, targetDate),
       weeklyPlanService.getEffectivePlan(userId, weekStart),
+      seasonService.getInfo(userId, currentYear),
+      gymSessionRepository.getSessionDates(userId, { start: weekStart, end: targetDate }),
+      runRepository.getRunDates(userId, { start: weekStart, end: targetDate }),
     ]);
 
     // Check for errors
@@ -92,6 +110,9 @@ class FocusServiceClass {
     if (runResult.error) return { data: null, error: runResult.error };
     if (activityResult.error) return { data: null, error: activityResult.error };
     if (weeklyPlanResult.error) return { data: null, error: weeklyPlanResult.error };
+    if (seasonResult.error) return { data: null, error: seasonResult.error };
+    if (weekGymDatesResult.error) return { data: null, error: weekGymDatesResult.error };
+    if (weekRunDatesResult.error) return { data: null, error: weekRunDatesResult.error };
 
     // Create maps for quick lookup
     const goalMap = new Map<string, Goal>();
@@ -107,18 +128,49 @@ class FocusServiceClass {
       yearRepsMap.set(row.exercise_id, (yearRepsMap.get(row.exercise_id) || 0) + row.reps);
     });
 
+    const weekRepsMap = new Map<string, number>();
+    let lastActiveDate: string | null = null;
+    let seasonTotalReps = 0;
+    const seasonStart = seasonResult.data.seasonStartDate;
+    yearRepsResult.data.forEach((row) => {
+      if (row.log_date >= weekStart && row.reps > 0) {
+        weekRepsMap.set(row.exercise_id, (weekRepsMap.get(row.exercise_id) || 0) + row.reps);
+      }
+      if (row.log_date >= seasonStart) {
+        seasonTotalReps += row.reps;
+      }
+      if (row.reps > 0 && row.log_date < targetDate) {
+        if (!lastActiveDate || row.log_date > lastActiveDate) lastActiveDate = row.log_date;
+      }
+    });
+
+    const gapDays = (() => {
+      if (!lastActiveDate) return null;
+      const [ly, lm, ld] = (lastActiveDate as string).split("-").map(Number);
+      const [ty, tm, td] = targetDate.split("-").map(Number);
+      return Math.round(
+        (new Date(ty, tm - 1, td).getTime() - new Date(ly, lm - 1, ld).getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
+    })();
+
     // Calculate exercises with progress
     const exercises: ExerciseWithProgress[] = exercisesResult.data.map((exercise) => {
       const goal = goalMap.get(exercise.id) || null;
       const yearReps = yearRepsMap.get(exercise.id) || 0;
       const todayReps = todayRepsMap.get(exercise.id) || 0;
+      const weekReps = weekRepsMap.get(exercise.id) || 0;
 
       let dailyGoal = 0;
       if (goal) {
-        dailyGoal = goalsService.calculateDailyGoal(goal.goal_reps, yearReps, daysLeft);
+        // Weekly targets are the primary goal; yearly pace is the fallback
+        dailyGoal =
+          goal.weekly_reps != null
+            ? calculateWeeklyDailyGoal(goal.weekly_reps, weekReps, daysLeftInWeek(targetDate))
+            : goalsService.calculateDailyGoal(goal.goal_reps, yearReps, daysLeft);
       }
 
-      return { ...exercise, todayReps, yearReps, goal, dailyGoal };
+      return { ...exercise, todayReps, yearReps, weekReps, goal, dailyGoal };
     });
 
     // Check if target date has gym, run, or activity session
@@ -173,8 +225,12 @@ class FocusServiceClass {
       data: {
         exercises,
         fitnessGoals,
-        weeklyGymDays: todayHasGym ? 1 : 0,
-        weeklyRunDays: todayHasRun ? 1 : 0,
+        weeklyGymDays: weekGymDatesResult.data.length,
+        weeklyRunDays: weekRunDatesResult.data.length,
+        season: seasonResult.data,
+        seasonTotalReps,
+        gapDays,
+        weekStart,
         todayHasGym,
         todayHasRun,
         todayHasActivity,

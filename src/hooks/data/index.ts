@@ -13,6 +13,7 @@ export { useHeatmapData, type HeatmapData, type HeatmapDayData } from "./useHeat
 export { useAllTimeStats, type AllTimeStats } from "./useAllTimeStats";
 export { useFitnessGoalMutations } from "./useFitnessGoalMutations";
 export { useRepGoalMutations } from "./useRepGoalMutations";
+export { useSeason, useSeasonMutations, type SeasonInfo } from "./useSeason";
 
 // Re-export types and utilities
 export { cacheKeys } from "./cacheKeys";
