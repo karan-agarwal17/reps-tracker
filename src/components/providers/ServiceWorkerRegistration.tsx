@@ -6,6 +6,10 @@ export function ServiceWorkerRegistration() {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
+    // On a first visit there is no old version to replace, so reloading would
+    // only wipe whatever the user has already typed into the login form.
+    const isUpdate = Boolean(navigator.serviceWorker.controller);
+
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
@@ -17,7 +21,7 @@ export function ServiceWorkerRegistration() {
           if (!newWorker) return;
 
           newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'activated' && navigator.serviceWorker.controller) {
+            if (newWorker.state === 'activated' && isUpdate) {
               // New SW activated while we had a previous one — reload to get fresh assets
               window.location.reload();
             }
