@@ -1,8 +1,8 @@
 name: Deploy
 
+# Manual only: it needs VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID secrets.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 env:
   VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
